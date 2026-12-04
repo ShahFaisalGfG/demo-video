@@ -84,7 +84,15 @@ Write narration for speech, not as documentation:
 - Avoid dense parentheticals, long lists, and unexplained acronyms.
 - Read product names, abbreviations, numbers, and dates aloud before rendering.
 
-The pipeline preserves `narration` as the caption text while synthesizing a separate speech-friendly form. Add project vocabulary through `narrationConfig.pronunciations` or `pronunciationFile`. Set `strictNarration: true` for production work so long sentences and unknown acronyms stop the render.
+Before synthesizing any audio, read the complete script and correct awkward wording, inconsistent product names, misread terms, and unclear acronyms. Confirm names against the project glossary and expand unfamiliar abbreviations on first use where the audience needs the meaning. Use the same intended words in speech and captions when explaining what an abbreviation stands for.
+
+Run the text-only review and fix the definition before rendering. Review both the text viewers will read and the text the voice will say.
+
+```bash
+node ~/.demo_video/scripts/generate-narration.mjs demo/<name>.recording.json --review
+```
+
+Write the approved caption in `narration`. Use canonical spellings such as `google.com` and `API`, and write complete email addresses with their domain suffix. The script prepares the complete narration before synthesis. It automatically speaks common domains as "google dot com" and reads the at sign and dots aloud in email addresses. A spoken address in `narration`, such as "google dot com", is captioned as `google.com`, and the review lists each such change; write "dot-com" when you mean the word. Use `narrationConfig.pronunciations` or `pronunciationFile` for project terms and address exceptions. Set `strictNarration: true` for production work so long sentences and unknown acronyms stop the render.
 
 Both engines read plain capitals letter by letter, so map a spelled abbreviation to itself (`"SPF": "SPF"`). Never spell letters with spaces or as words: "A P I" is read as "a P I" and "ay pee eye" as "eye pee eye". Use hyphenated letters (`"AWS": "A-W-S"`) for the few abbreviations read as words. Plurals such as "IDs" are spelled automatically ("I-Dees") so the s stays audible. For words spelled alike but said differently, set `spokenNarration` on the step: the caption keeps `narration` and the voice speaks the override, for example past-tense "read" written as "red".
 
@@ -140,7 +148,7 @@ node ~/.demo_video/scripts/merge-videos.mjs demo/output/<name>.mp4 \
   demo/output/<name>__part1.mp4 demo/output/<name>__part2.mp4
 ```
 
-Generate captions from measured narration timing, then align them to detected speech when precision matters:
+Generate captions from measured narration timing. For narrated delivery, pass the generated file as the approved source when aligning to speech so the captions keep the script's domain, product, and abbreviation spellings.
 
 ```bash
 node ~/.demo_video/scripts/generate-subtitles.mjs demo/output/<name>.srt \
@@ -151,7 +159,7 @@ node ~/.demo_video/scripts/align-subtitles.mjs \
   --source-srt demo/output/<name>.srt --model tiny.en
 ```
 
-Closed captions must appear when spoken, use short phrase-level cues, and occupy no more than two lines. Use `reflow-subtitles.mjs` only when speech alignment is unavailable.
+Review the exported SRT against the approved script and the final audio. Check that captions use canonical spellings, appear when spoken, use short phrase-level cues, and occupy no more than two lines. Use `reflow-subtitles.mjs` only when speech alignment is unavailable.
 
 Export the clean video, burned version, white bold ASS captions on black boxes, and SRT together:
 

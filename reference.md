@@ -235,7 +235,7 @@ The first run creates `~/.demo_video/.demovideo_ocr_venv` and installs RapidOCR,
 
 `reflow-subtitles.mjs` converts long narration cues into phrase-level closed captions. It limits word count and line length, balances each phrase across at most two lines, and distributes the original cue interval proportionally across the smaller captions. Run it after merging, insertion, compaction, or any other operation that changes subtitle timestamps.
 
-`align-subtitles.mjs` is the preferred caption path when timing precision matters. It uses faster-whisper word timestamps in a dedicated `~/.demo_video/.demovideo_align_venv`. With `--source-srt`, a longest-common-subsequence alignment keeps approved transcript wording while using detected words as time anchors and interpolating only unmatched words. The model is downloaded once and cached by Hugging Face outside the project.
+`align-subtitles.mjs` is the preferred caption path when timing precision matters. It uses faster-whisper word timestamps in a dedicated `~/.demo_video/.demovideo_align_venv`. With `--source-srt`, a longest-common-subsequence alignment keeps approved transcript wording while using detected words as time anchors and interpolating only unmatched words. It can use the spoken words "google dot com" to time the single written token google.com. The model is downloaded once and cached by Hugging Face outside the project.
 
 ### Fast patching and rendering
 
@@ -292,6 +292,8 @@ Set `quality.cacheVisualCapture: true` to opt into visual caching. The cache key
 | `voiceSelection.sampleWords` | `42` | Maximum derived calibration length when `sampleText` is omitted |
 | `voiceSelection.asrModel` | `"tiny.en"` | Faster-whisper model used for short pronunciation scoring |
 | `asrEquivalents` | `{}` | Recognizer spellings accepted as the caption's words by `verify-narration.mjs`, as `{ "heard": "written" }` |
+
+Run `generate-narration.mjs <definition> --review` to inspect the complete prepared script before synthesis. It prints each narrated step's caption (`displayText`), spoken text (`spokenText`), `warnings`, and `captionChanges`. Correct wording in the definition, then run synthesis. Keep common domains and email addresses in standard written form in captions. The speech renderer reads their separators aloud. Spoken addresses such as "google dot com" become `google.com` in captions, and `captionChanges` lists each one. Phrases that start with a determiner ("the dot com boom") or end in "dot in" or "dot us" keep their words; write "dot-com" for the word anywhere else. Write the complete email address with its domain suffix to give the renderer an unambiguous address. A full-address entry in `pronunciations` overrides its automatic speech reading.
 
 Narrated steps accept `spokenNarration`: the words given to the voice, while `narration` stays the caption. Use it for words spelled alike but said differently, such as past-tense "read" spoken as "red". It is invalid without `narration` and inside `if` branches, and it does not change the visual cache key.
 

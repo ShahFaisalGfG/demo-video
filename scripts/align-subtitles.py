@@ -87,6 +87,36 @@ def normalized(value: str) -> str:
     return re.sub(r"[^a-z0-9]", "", value.lower())
 
 
+def join_spelled_addresses(source: list[str], detected: list[dict]) -> list[dict]:
+    """Use a spoken address as one timing anchor for its written form."""
+    symbols = {".": " dot ", "@": " at ", "-": " dash ", "_": " underscore ", "+": " plus ", "%": " percent "}
+    spellings = {}
+    for word in source:
+        address = word.strip(".,!?;:()[]<>\"'“”‘’")
+        if re.fullmatch(r"(?:[\w.+%-]+@)?(?:[a-z0-9-]+\.)+[a-z]{2,}", address, re.I):
+            expanded = tuple("".join(symbols.get(char, char) for char in address.lower()).split())
+            spellings[expanded] = address
+    if not spellings:
+        return detected
+
+    lengths = sorted({len(parts) for parts in spellings}, reverse=True)
+    tokens = [normalized(word["word"]) for word in detected]
+    joined = []
+    index = 0
+    while index < len(detected):
+        for length in lengths:
+            address = spellings.get(tuple(tokens[index:index + length]))
+            if address is not None and index + length <= len(detected):
+                joined.append({"word": address, "start": detected[index]["start"],
+                               "end": detected[index + length - 1]["end"]})
+                index += length
+                break
+        else:
+            joined.append(detected[index])
+            index += 1
+    return joined
+
+
 def lcs_anchors(source: list[str], detected: list[dict]) -> list[tuple[int, dict]]:
     rows = len(source) + 1
     cols = len(detected) + 1
@@ -119,7 +149,7 @@ def source_words(source_cues: list[dict], detected_words: list[dict]) -> list[di
             word for word in detected_words
             if word["end"] >= cue["start"] - 0.2 and word["start"] <= cue["end"] + 0.2
         ]
-        anchors = lcs_anchors(words, detected)
+        anchors = lcs_anchors(words, join_spelled_addresses(words, detected))
         anchor_map = {index: word for index, word in anchors}
         boundaries = [(-1, cue["start"], cue["start"])] + [
             (index, word["start"], word["end"]) for index, word in anchors

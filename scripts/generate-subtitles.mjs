@@ -3,6 +3,7 @@
 //
 // Usage: node ~/.demo_video/scripts/generate-subtitles.mjs demo/output/<name>.srt part1.recording.json [...parts]
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { demoVideoHome, projectCacheDir } from './lib/npm-env.mjs';
@@ -29,8 +30,13 @@ let partOffsetMs = 0;
 for (const recordingPath of recordingPaths) {
   const name = path.basename(recordingPath).replace(/\.recording\.json$/, '');
   const cacheDir = path.join(cacheRoot, name);
-  const { manifest } = JSON.parse(fs.readFileSync(path.join(cacheDir, 'narration-manifest.json'), 'utf-8'));
-  const timing = JSON.parse(fs.readFileSync(path.join(cacheDir, 'timing.json'), 'utf-8'));
+  const { manifest, definitionHash } = JSON.parse(fs.readFileSync(path.join(cacheDir, 'narration-manifest.json'), 'utf-8'));
+  if (definitionHash !== crypto.createHash('sha256').update(fs.readFileSync(recordingPath)).digest('hex')) {
+    throw new Error('Captions for ' + recordingPath + ' are stale. Regenerate narration and recompile before exporting subtitles.');
+  }
+  const timingPath = path.join(cacheDir, 'timing.json');
+  if (!fs.existsSync(timingPath)) throw new Error('Compile ' + recordingPath + ' before exporting its subtitles.');
+  const timing = JSON.parse(fs.readFileSync(timingPath, 'utf-8'));
   let cursorMs = 0;
   for (const entry of manifest) {
     const cueStart = cursorMs + (entry.leadSilenceMs ?? 0);

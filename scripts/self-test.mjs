@@ -154,11 +154,33 @@ try {
   if (!prepareNarration('Open the API.', { pronunciations: { API: 'A P I' } }).warnings.some((item) => /article/.test(item))) {
     throw new Error('Spaced letters starting with A must be reported.');
   }
+  const domain = prepareNarration('Open mail.Nuvora.com and check gmail.readonly.', {
+    pronunciations: { Nuvora: 'New Vora' },
+  });
+  if (domain.displayText !== 'Open mail.Nuvora.com and check gmail.readonly.'
+    || domain.spokenText !== 'Open mail dot New Vora dot com and check gmail.readonly.') {
+    throw new Error('Domains must use project pronunciations without changing captions or scope names.');
+  }
+  const legacy = prepareNarration('Open Example dot co dot uk.');
+  if (legacy.displayText !== 'Open example.co.uk.' || legacy.captionChanges.length !== 1) {
+    throw new Error('A spoken address must be captioned as an address and reported.');
+  }
+  for (const prose of ['It began in the dot com boom.', 'Type a dot in the name.', 'Send it to us.']) {
+    const kept = prepareNarration(prose);
+    if (kept.displayText !== prose || kept.captionChanges.length) {
+      throw new Error('Prose must keep its words in captions: ' + prose);
+    }
+  }
   if (alignEnvReady()) {
     execFileSync(alignPython(), ['-I', '-c', [
       'import importlib.util, sys',
       `spec = importlib.util.spec_from_file_location("verify", ${JSON.stringify(path.join(scriptsDir, 'verify-narration.py'))})`,
       'module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)',
+      'spec = importlib.util.spec_from_file_location("align", ' + JSON.stringify(path.join(scriptsDir, 'align-subtitles.py')) + ')',
+      'align = importlib.util.module_from_spec(spec); spec.loader.exec_module(align)',
+      'detected = [{"word": word, "start": i * 0.2, "end": (i + 1) * 0.2} for i, word in enumerate(["Google", "dot", "com"])]',
+      'matched = align.source_words([{"text": "google.com", "start": 0, "end": 1}], detected)',
+      'assert matched == [{"word": "google.com", "start": 0, "end": detected[-1]["end"]}], matched',
       't = module.tokens',
       'ok = module.differences(t("Nuvora read both copies."), t("New Vora red both copies."), t("New Vora read both copies."), set())',
       'bad = module.differences(t("Open the API settings."), t("Open the ay pee eye settings."), t("Open the IPI settings."), set())',

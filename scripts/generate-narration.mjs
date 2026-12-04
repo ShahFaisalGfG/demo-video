@@ -23,22 +23,13 @@ import { HUMAN_REACH_EXTRA_MS, POINTER_ACTIONS, cursorSettings } from './lib/hum
 const DEFAULT_PAUSE_AFTER = 500; // testreel's own documented default for non-wait steps
 
 const inputPath = process.argv[2];
+const reviewOnly = process.argv.includes('--review');
 if (!inputPath) {
-  console.error('Usage: node generate-narration.mjs demo/<name>.recording.json');
+  console.error('Usage: node generate-narration.mjs demo/<name>.recording.json [--review]');
   process.exit(1);
 }
 
 const name = path.basename(inputPath).replace(/\.recording\.json$/, '');
-// Cache lives in the isolated environment, namespaced per-project, never in
-// the project itself. See npm-env.mjs.
-const projectCache = projectCacheDir(demoVideoHome());
-const cacheDir = path.join(projectCache, name);
-const audioDir = path.join(cacheDir, 'audio');
-const manifestPath = path.join(cacheDir, 'narration-manifest.json');
-fs.mkdirSync(audioDir, { recursive: true });
-// Clips are rewritten in place, so a run that fails midway must not leave the previous manifest pointing at them.
-fs.rmSync(manifestPath, { force: true });
-
 const def = JSON.parse(fs.readFileSync(inputPath, 'utf-8'));
 const definitionHash = crypto.createHash('sha256').update(fs.readFileSync(inputPath)).digest('hex');
 function validateBranches(steps, nested = false) {
@@ -72,13 +63,47 @@ for (const [i, step] of def.steps.entries()) {
   }
 }
 
+const definitionDir = path.dirname(path.resolve(inputPath));
 let narrationCfg = def.narrationConfig || {};
+function prepareScript(config) {
+  return def.steps.map((step, index) => {
+    if (!step.narration) return null;
+    try {
+      return prepareNarration(step.narration, config, definitionDir, step.spokenNarration);
+    } catch (error) {
+      throw new Error('Narration at step ' + (index + 1) + ': ' + error.message, { cause: error });
+    }
+  });
+}
+let script = prepareScript(reviewOnly ? { ...narrationCfg, strictNarration: false } : narrationCfg);
+if (reviewOnly) {
+  console.log(JSON.stringify(script.flatMap((line, index) => line ? [{ step: index + 1, ...line }] : []), null, 2));
+  process.exit(0);
+}
+
+for (const [index, line] of script.entries()) {
+  for (const warning of line?.warnings ?? []) console.warn('[' + name + '] narration step ' + (index + 1) + ': ' + warning);
+  for (const change of line?.captionChanges ?? []) console.log('[' + name + '] narration step ' + (index + 1) + ': ' + change);
+}
+
+// Cache lives in the isolated environment, namespaced per-project, never in
+// the project itself. See npm-env.mjs.
+const projectCache = projectCacheDir(demoVideoHome());
+const cacheDir = path.join(projectCache, name);
+const audioDir = path.join(cacheDir, 'audio');
+const manifestPath = path.join(cacheDir, 'narration-manifest.json');
+fs.mkdirSync(audioDir, { recursive: true });
+// Clips are rewritten in place, so a run that fails midway must not leave the previous manifest pointing at them.
+fs.rmSync(manifestPath, { force: true });
+fs.rmSync(path.join(cacheDir, 'timing.json'), { force: true });
+
 const voiceSelection = await selectVoice(
   narrationCfg,
-  def.steps.filter((step) => step.narration).map((step) => step.narration),
+  script.filter(Boolean).map((line) => line.displayText),
   projectCache,
-  path.dirname(path.resolve(inputPath)),
+  definitionDir,
 );
+if (voiceSelection.config !== narrationCfg) script = prepareScript(voiceSelection.config);
 narrationCfg = voiceSelection.config;
 def.narrationConfig = narrationCfg;
 if (voiceSelection.report) {
@@ -149,15 +174,11 @@ const manifest = initialSilenceMs > 0
 let clipIndex = 0;
 let reusedClips = 0;
 
-for (const step of def.steps) {
+for (const [index, step] of def.steps.entries()) {
   const entry = { action: step.action, narrated: false, leadSilenceMs: 0, trailSilenceMs: 0 };
 
   if (step.narration) {
-    const prepared = prepareNarration(step.narration, narrationCfg, path.dirname(path.resolve(inputPath)),
-      step.spokenNarration);
-    for (const warning of prepared.warnings) {
-      console.warn(`[${name}] narration step ${clipIndex}: ${warning}`);
-    }
+    const prepared = script[index];
     const clipPath = path.join(audioDir, `step-${String(clipIndex).padStart(3, '0')}.wav`);
     const audio = await cachedNarration(prepared.spokenText, clipPath, narrationCfg,
       path.join(projectCache, 'narration-clips'));

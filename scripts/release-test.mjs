@@ -325,14 +325,22 @@ try {
   const definition = path.join(root, 'offline.recording.json');
   const settings = { url: 'http://127.0.0.1:1', authRefresh: { url: 'http://127.0.0.1:1' },
     narrationConfig: config, quality: { encoder: 'libx264', trimLeadingLoading: false },
-    steps: [{ action: 'wait', ms: 8000, narration: 'Open the workspace.' }] };
+    steps: [{ action: 'wait', ms: 8000, narration: 'Open google dot com. API stands for application programming interface.' }] };
   fs.writeFileSync(definition, JSON.stringify(settings));
+  const [review] = JSON.parse(runScript('generate-narration.mjs', definition, '--review'));
+  assert.equal(review.displayText, 'Open google.com. API stands for application programming interface.');
+  assert.equal(review.spokenText, 'Open google dot com. API stands for application programming interface.');
+  const offlineCaptions = path.join(root, 'offline.srt');
   runScript('generate-narration.mjs', definition);
+  assert.throws(() => runScript('generate-subtitles.mjs', offlineCaptions, definition), /Compile/);
   runScript('compile-video.mjs', definition, '--reuse-video', silent);
   assert.ok(fs.existsSync(path.join(root, 'demo', 'output', 'offline.mp4')));
+  runScript('generate-subtitles.mjs', offlineCaptions, definition);
+  assert.match(fs.readFileSync(offlineCaptions, 'utf8'), /Open google\.com\. API stands for application programming interface\./);
   settings.steps[0].narration = 'Choose a contact.';
   fs.writeFileSync(definition, JSON.stringify(settings));
   assert.throws(() => runScript('compile-video.mjs', definition, '--reuse-video', silent), /stale/);
+  assert.throws(() => runScript('generate-subtitles.mjs', offlineCaptions, definition), /stale/);
   settings.steps = [{ action: 'if', then: [{ action: 'wait', narration: 'A hidden branch.' }] }];
   fs.writeFileSync(definition, JSON.stringify(settings));
   assert.throws(() => runScript('generate-narration.mjs', definition), /branch narration/);

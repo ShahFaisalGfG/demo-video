@@ -35,6 +35,20 @@ const LETTER_PLURALS = {
   T: 'Tees', U: 'Yous', V: 'Vees', W: 'Double-yous', X: 'Exes', Y: 'Wyes', Z: 'Zees',
 };
 
+// Familiar suffixes distinguish web addresses from file names and API identifiers.
+const HOST_SUFFIX = '(?:com|org|net|edu|gov|mil|io|ai|app|dev|co|uk|us|ca|au|nz|de|fr|in|jp|pk|eu)';
+const HOST_LABEL = '[a-z0-9]+(?:-[a-z0-9]+)*';
+const WRITTEN_HOST = '(?:' + HOST_LABEL + '\\.)+' + HOST_SUFFIX;
+const WRITTEN_ADDRESS = '[a-z0-9_%+-]+(?:\\.[a-z0-9_%+-]+)*@' + WRITTEN_HOST;
+// Spoken addresses leave out the suffixes "in" and "us" and never start on a determiner, so prose
+// such as "the dot com boom" or "a dot in the name" keeps its words in captions.
+const SPOKEN_SUFFIX = '(?:com|org|net|edu|gov|mil|io|ai|app|dev|co|uk|ca|au|nz|de|fr|jp|pk|eu)';
+const PROSE_START = '(?:a|an|the|one|this|that|each|every|any|no|per|some)\\b';
+const SPOKEN_HOST = new RegExp('\\b(?!' + PROSE_START + ')(?:' + HOST_LABEL + ' dot )+' + SPOKEN_SUFFIX + '\\b', 'gi');
+const WRITTEN_CONTACT = new RegExp('\\b(?:' + WRITTEN_ADDRESS + '|' + WRITTEN_HOST
+  + ')(?![\\w@-]|\\.[a-z0-9])', 'gi');
+const CONTACT_SYMBOLS = { '.': ' dot ', '@': ' at ', '-': ' dash ', '_': ' underscore ', '+': ' plus ', '%': ' percent ' };
+
 function escapePattern(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -63,6 +77,20 @@ function replaceTerms(text, dictionary) {
     .reduce((value, [term, pronunciation]) => value.replace(termPattern(term), pronunciation), text);
 }
 
+function readWrittenContacts(text, dictionary) {
+  let end = 0;
+  let result = '';
+  for (const { 0: contact, index } of text.matchAll(WRITTEN_CONTACT)) {
+    result += replaceTerms(text.slice(end, index), dictionary);
+    const custom = Object.keys(dictionary).find((term) => term.toLowerCase() === contact.toLowerCase());
+    result += custom === undefined
+      ? contact.split(/([.@_+%-])/).map((part) => CONTACT_SYMBOLS[part] ?? replaceTerms(part, dictionary)).join('')
+      : dictionary[custom];
+    end = index + contact.length;
+  }
+  return result + replaceTerms(text.slice(end), dictionary);
+}
+
 /** Speak abbreviation plurals: a word reading gets an s ("Jasons"), spelled letters end on a plural letter name. */
 function spellPlurals(text, dictionary) {
   return text.replace(/\b([A-Z]{2,6})s\b/g, (_, singular) => {
@@ -83,7 +111,8 @@ function lintNarration(text, config) {
     }
   }
   const dictionary = loadDictionary(config, config.baseDir ?? process.cwd());
-  const unknownAcronyms = [...new Set(text.match(/\b[A-Z][A-Z0-9]{1,}\b/g) ?? [])]
+  const prose = text.replace(WRITTEN_CONTACT, ' ');
+  const unknownAcronyms = [...new Set(prose.match(/\b[A-Z][A-Z0-9]{1,}\b/g) ?? [])]
     .filter((term) => !(term in dictionary));
   if (unknownAcronyms.length) {
     warnings.push(`Add pronunciations for: ${unknownAcronyms.join(', ')}. Map a spelled term to itself (SPF) `
@@ -103,18 +132,25 @@ function lintNarration(text, config) {
 /**
  * Prepare caption text and speech text for one narration line.
  * `spoken` replaces the words given to the voice (for example past-tense "read" as "red"); captions keep `text`.
+ * `captionChanges` lists each spoken address the caption writes as an address, such as "google dot com".
  */
 export function prepareNarration(text, config = {}, baseDir = process.cwd(), spoken = undefined) {
-  const displayText = String(text).replace(/\s+/g, ' ').trim();
-  const speechSource = String(spoken ?? text).replace(/\s+/g, ' ').trim();
+  const captionChanges = [];
+  const displayText = String(text).replace(/\s+/g, ' ').trim()
+    .replace(SPOKEN_HOST, (host) => {
+      const written = host.replace(/ dot /gi, '.').toLowerCase();
+      captionChanges.push(`Captions show "${host}" as ${written}. Write "dot-com" for the word.`);
+      return written;
+    });
+  const speechSource = String(spoken ?? displayText).replace(/\s+/g, ' ').trim();
   const normalized = speechSource.replace(/[\u2013\u2014]/g, ',').replace(/\s*,\s*/g, ', ');
   const dictionary = loadDictionary(config, baseDir);
-  const spokenText = spellPlurals(replaceTerms(normalized, dictionary), dictionary).replace(/\s+/g, ' ').trim();
+  const spokenText = spellPlurals(readWrittenContacts(normalized, dictionary), dictionary).replace(/\s+/g, ' ').trim();
   const warnings = lintNarration(speechSource, { ...config, baseDir });
   if (config.strictNarration && warnings.length) {
     throw new Error(`Narration quality check failed: ${warnings.join(' ')}`);
   }
-  return { displayText, spokenText, warnings };
+  return { displayText, spokenText, warnings, captionChanges };
 }
 
 export { DEFAULT_PRONUNCIATIONS };

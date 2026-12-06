@@ -123,7 +123,7 @@ jobs:
             gh release upload "$TAG" "${files[@]}" --clobber
           else
             gh release create "$TAG" \
-              --title "Demo Video v$VER" \
+              --title "Demo Video Studio v$VER" \
               --notes-file "release_notes/release_notes_v$VER.md" \
               "${files[@]}"
           fi

@@ -17,8 +17,10 @@ import { demoVideoHome, projectCacheDir } from './lib/npm-env.mjs';
 import { disposeSynthesizer, voiceLabel } from './lib/synthesize.mjs';
 import { cachedNarration } from './lib/narration-cache.mjs';
 import { prepareNarration } from './lib/narration-text.mjs';
+import { alignWords } from './lib/word-timings.mjs';
 import { selectVoice } from './lib/voice-selection.mjs';
 import { HUMAN_REACH_EXTRA_MS, POINTER_ACTIONS, cursorSettings } from './lib/human-cursor.mjs';
+import { applyRecordingPreset } from './lib/presets.mjs';
 
 const DEFAULT_PAUSE_AFTER = 500; // testreel's own documented default for non-wait steps
 
@@ -30,7 +32,8 @@ if (!inputPath) {
 }
 
 const name = path.basename(inputPath).replace(/\.recording\.json$/, '');
-const def = JSON.parse(fs.readFileSync(inputPath, 'utf-8'));
+// A preset fills the fields the definition leaves out, so every later step sees the same viewport and stage.
+const def = applyRecordingPreset(JSON.parse(fs.readFileSync(inputPath, 'utf-8')));
 const definitionHash = crypto.createHash('sha256').update(fs.readFileSync(inputPath)).digest('hex');
 function validateBranches(steps, nested = false) {
   for (const step of steps) {
@@ -99,7 +102,8 @@ fs.rmSync(path.join(cacheDir, 'timing.json'), { force: true });
 
 const voiceSelection = await selectVoice(
   narrationCfg,
-  script.filter(Boolean).map((line) => line.displayText),
+  // Score voices on the words they will say: a step's spokenNarration replaces its caption here too.
+  script.flatMap((line, index) => line ? [def.steps[index].spokenNarration ?? line.displayText] : []),
   projectCache,
   definitionDir,
 );
@@ -176,6 +180,7 @@ let reusedClips = 0;
 
 for (const [index, step] of def.steps.entries()) {
   const entry = { action: step.action, narrated: false, leadSilenceMs: 0, trailSilenceMs: 0 };
+  if (step.chapter) entry.chapter = String(step.chapter).trim();
 
   if (step.narration) {
     const prepared = script[index];
@@ -202,6 +207,11 @@ for (const [index, step] of def.steps.entries()) {
     entry.durationMs = durationMs;
     entry.text = prepared.displayText;
     entry.spokenText = prepared.spokenText;
+    // Caption words timed from the engine's own word timings (Kokoro), in seconds from the clip start.
+    const words = alignWords(prepared.displayText, audio.words);
+    if (words) entry.words = words;
+    // Cloned narration keeps its voice-similarity and retake checks for verify-narration.mjs and the delivery report.
+    if (audio.clone) entry.clone = audio.clone;
     clipIndex++;
   } else {
     entry.leadSilenceMs = step.action === 'wait'

@@ -1,7 +1,9 @@
 // Final artifact QA. Verifies stream shape/duration and rejects long blank/loading
 // intervals and single-frame flashes that selector checks and narration drift cannot
 // detect. Frames that jump away and return within twelve frames are reported as
-// warnings, or as errors with --strict.
+// warnings, or as errors with --strict. Layouts that upload services handle poorly are
+// warnings: no faststart, edit lists that change playback, and audio rates other than
+// 44.1 or 48 kHz.
 //
 // Usage: node ~/.demo_video/scripts/verify-video.mjs demo/output/<name>.mp4 [--strict]
 
@@ -11,6 +13,7 @@ import { execFileSync } from 'node:child_process';
 import ffprobeStatic from 'ffprobe-static';
 import { demoVideoHome, projectCacheDir } from './lib/npm-env.mjs';
 import { findBlankSegments, findFlashFrames, formatTimestamp } from './lib/video-quality.mjs';
+import { mp4Layout } from './lib/mp4-boxes.mjs';
 
 const videoPath = process.argv[2];
 const strict = process.argv.includes('--strict');
@@ -35,6 +38,17 @@ const audioMs = Number(audio?.duration ?? probe.format.duration) * 1000;
 if (Math.abs(videoMs - audioMs) > 500) {
   errors.push(`video/audio stream duration differs by ${Math.round(Math.abs(videoMs - audioMs))}ms`);
 }
+
+const layout = mp4Layout(videoPath);
+const uploadWarnings = [];
+if (!layout.faststart) uploadWarnings.push('the MP4 index is at the end (no faststart); remux with -movflags +faststart');
+for (const edited of layout.editedTracks) {
+  uploadWarnings.push(`track ${edited.track} has an edit list with ${edited.entries.length} edit(s); re-encode or remux it without edits`);
+}
+if (audio && !['44100', '48000'].includes(String(audio.sample_rate))) {
+  uploadWarnings.push(`audio runs at ${audio.sample_rate} Hz; upload services expect 44.1 or 48 kHz`);
+}
+for (const warning of uploadWarnings) console.warn(`⚠ ${warning}`);
 
 const workDir = path.join(projectCacheDir(demoVideoHome()), 'final-video-qa');
 const blankSegments = findBlankSegments(videoPath, workDir, { minimumMs: 2000 });
@@ -61,6 +75,7 @@ console.log(JSON.stringify({
   blankSegments,
   flashFramesMs: flashes,
   returningJumpsMs: glitches,
+  uploadWarnings,
 }, null, 2));
 
 if (errors.length) {

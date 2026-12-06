@@ -1,6 +1,6 @@
 # Tutorial direction
 
-Use this reference when creating a new how-to, onboarding guide, product demonstration, or training video. Infer the audience and format from the request. Ask only for choices that affect the result and remain unknown.
+Use this reference when creating a new how-to, onboarding guide, product demonstration, or training video. Infer the audience and format from the request. Ask only for choices that affect the result and remain unknown. For Shorts, TikTok, Reels, feed posts, and course lessons, also read [creator.md](creator.md), which sets the format, captions, music, and cards for each platform.
 
 ## Choose the teaching style
 
@@ -10,6 +10,8 @@ Use this reference when creating a new how-to, onboarding guide, product demonst
 | How-to tutorial | Starting state, numbered actions, result, next step | Pace for a first-time viewer; show every essential action |
 | Training guide | Prerequisites, chapters, complete workflows, recovery tips | Separate clips per chapter; explain decisions where they occur |
 | Narration or caption revision | Existing master plus requested replacement | Reuse capture; change only the required media tracks or intervals |
+| Short (Shorts, TikTok, Reels) | Result first, promise, three steps, call to action | `short-vertical` preset; 15 to 60 seconds; one task per short |
+| Course lesson | Goal, demonstration, recap, next lesson | `course-lesson` preset; 2 to 10 minutes; chapters per task |
 
 Do not force a complete instructional workflow into a short promotional duration. Estimate speech at roughly 130 to 155 words per minute plus necessary visual holds, then use measured narration audio to establish timing. The estimate is planning guidance, not a fixed playback rate.
 

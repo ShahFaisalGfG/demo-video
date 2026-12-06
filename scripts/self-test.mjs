@@ -14,6 +14,7 @@ import { selectVoice } from './lib/voice-selection.mjs';
 import { disposeSynthesizer } from './lib/synthesize.mjs';
 import { HumanCursor, boxCenter, decodePng, humanPath, seededRandom } from './lib/human-cursor.mjs';
 import { alignEnvReady, alignPython } from './lib/align-venv.mjs';
+import { licenseWarning, resolveCloneModel, voiceProfileDir } from './lib/clone-env.mjs';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-video-self-test-'));
 const scriptsDir = path.dirname(fileURLToPath(import.meta.url));
@@ -160,6 +161,23 @@ try {
   if (domain.displayText !== 'Open mail.Nuvora.com and check gmail.readonly.'
     || domain.spokenText !== 'Open mail dot New Vora dot com and check gmail.readonly.') {
     throw new Error('Domains must use project pronunciations without changing captions or scope names.');
+  }
+  if (prepareNarration('Export the IDs.', { engine: 'clone' }).spokenText !== 'Export the IDs.'
+    || prepareNarration('Export the IDs.').spokenText !== 'Export the I-Dees.') {
+    throw new Error('Cloned voices read abbreviation plurals as written; espeak-based engines hear them spelled.');
+  }
+  if (resolveCloneModel({ cloneModel: 'xtts' }) !== 'xtts' || resolveCloneModel({ cloneDevice: 'cpu' }) !== 'neutts-air'
+    || !/non-commercial/.test(licenseWarning('omnivoice')) || licenseWarning('qwen3-tts') !== null) {
+    throw new Error('Cloning engines must resolve as configured and warn only for non-commercial weights.');
+  }
+  for (const name of ['../escape', 'a b', '']) {
+    let refused = false;
+    try {
+      voiceProfileDir(name);
+    } catch {
+      refused = true;
+    }
+    if (!refused) throw new Error(`Voice profile name ${JSON.stringify(name)} must be refused.`);
   }
   const legacy = prepareNarration('Open Example dot co dot uk.');
   if (legacy.displayText !== 'Open example.co.uk.' || legacy.captionChanges.length !== 1) {

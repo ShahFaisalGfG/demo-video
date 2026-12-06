@@ -1,0 +1,70 @@
+{
+  "preset": "short-vertical",
+  "url": "${DEMO_BASE_URL}",
+  "stage": {
+    "headline": "REPLACE_WITH_A_SHORT_PROMISE"
+  },
+  "cursor": {
+    "style": "pointer",
+    "size": 42,
+    "motion": "human"
+  },
+  "chrome": {
+    "url": "REPLACE_WITH_PRODUCT_NAME"
+  },
+  "narrationConfig": {
+    "engine": "kokoro",
+    "kokoroVoice": "am_michael",
+    "fallbackEngine": null,
+    "strictNarration": true,
+    "pronunciations": {
+      "PRODUCT_NAME": "Product Name"
+    }
+  },
+  "quality": {
+    "encoder": "libx264",
+    "requireEvidence": true
+  },
+  "evidence": [
+    {
+      "name": "final-result",
+      "selector": "REPLACE_WITH_RESULT_SELECTOR",
+      "state": "visible"
+    }
+  ],
+  "steps": [
+    {
+      "action": "wait",
+      "ms": 400,
+      "narration": "Here is how to REPLACE_WITH_OUTCOME in three steps."
+    },
+    {
+      "action": "click",
+      "selector": "REPLACE_WITH_STEP_ONE_SELECTOR",
+      "zoom": 1.6,
+      "narration": "First, open REPLACE_WITH_SECTION."
+    },
+    {
+      "action": "click",
+      "selector": "REPLACE_WITH_STEP_TWO_SELECTOR",
+      "zoom": 1.6,
+      "narration": "Next, choose REPLACE_WITH_OPTION."
+    },
+    {
+      "action": "click",
+      "selector": "REPLACE_WITH_STEP_THREE_SELECTOR",
+      "zoom": 1.6,
+      "narration": "Then select REPLACE_WITH_ACTION."
+    },
+    {
+      "action": "assert",
+      "selector": "REPLACE_WITH_RESULT_SELECTOR",
+      "kind": "visible"
+    },
+    {
+      "action": "wait",
+      "ms": 1200,
+      "narration": "That's it. Follow for more quick tips."
+    }
+  ]
+}

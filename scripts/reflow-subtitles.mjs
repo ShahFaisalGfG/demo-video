@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { readChapters, readWords, writeChapters, writeWords } from './lib/word-timings.mjs';
 
 const [inputPath, outputPath, ...options] = process.argv.slice(2);
 if (!inputPath || !outputPath) {
@@ -103,4 +104,7 @@ const output = outputCues.map((cue, index) => [
   cue.text,
 ].join('\n')).join('\n\n') + '\n';
 fs.writeFileSync(outputPath, output, 'utf8');
+// Reflowing moves cue boundaries, not times, so word timings and chapters carry over unchanged.
+writeWords(outputPath, readWords(inputPath));
+writeChapters(outputPath, readChapters(inputPath));
 console.log(`reflowed ${sourceCues.length} cue(s) into ${outputCues.length} closed-caption cue(s)`);

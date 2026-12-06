@@ -1,17 +1,17 @@
 ---
 name: demo-video
-description: "Create and revise narrated product demos, how-to tutorials, and step-by-step video guides for websites and desktop apps. Uses Kokoro narration (Piper as the second engine), human-like cursor motion, framed screen capture, focus zooms, synchronized ASS/SRT captions, speech-checked audio, and fast edits to existing videos."
+description: "Create narrated screen tutorials, product demos, how-to guides, and course lessons from a website or desktop app, for YouTube, Shorts, TikTok, Reels, LinkedIn, docs, and training. Records the workflow with a smooth cursor and focus zooms, narrates it with local voices (Kokoro or Piper, or your own cloned voice), checks every word with speech recognition, and exports 16:9, 9:16, and 1:1 videos with captions (word-highlight captions included), chapters, intro and outro cards, thumbnails, and music under the voice. Also revises existing videos fast."
 ---
 
-# Demo video
+# Demo Video Studio
 
-Create a polished MP4 that shows a complete website or desktop workflow, keeps the relevant UI in frame, speaks concise narration, and proves that the encoded result contains the promised evidence.
+Create a polished MP4 that shows a complete website or desktop workflow, keeps the relevant UI in frame, speaks concise narration, and proves that the encoded result contains the promised evidence. The same recording becomes a YouTube tutorial, a vertical short, a feed post, or a course lesson through presets.
 
 The user's instructions take precedence over this workflow. This skill does not grant permission to modify an application, expose credentials, spend provider credits, or mutate a shared environment beyond the user's request.
 
 Read [reference.md](reference.md) when the task needs detailed schemas, authentication refresh, evidence formats, subtitle alignment, patching, or troubleshooting.
 
-Read [references/tutorials.md](references/tutorials.md) for new demos, how-to guides, and training videos. Read [references/delivery.md](references/delivery.md) for paired video exports, ASS captions, audio replacement, speed changes, or silent cuts. Use the existing user brief to make routine choices without repeating questions.
+Read [references/tutorials.md](references/tutorials.md) for new demos, how-to guides, and training videos. Read [references/creator.md](references/creator.md) for Shorts, TikTok, Reels, feed posts, course lessons, caption styles, music, cards, chapters, and thumbnails. Read [references/delivery.md](references/delivery.md) for paired video exports, ASS captions, audio replacement, speed changes, or silent cuts. Read [references/voice-cloning.md](references/voice-cloning.md) before narrating in a user's own voice. Use the existing user brief to make routine choices without repeating questions.
 
 ## Prepare the flow
 
@@ -38,7 +38,9 @@ Bootstrap checks once a day for a newer signed release of this skill. When it pr
 
 ## Write the recording definition
 
-Start from [template.recording.json](template.recording.json). The owned recorder adapter is the default and does not modify testreel package files.
+Start from [template.recording.json](template.recording.json), or [template.short.recording.json](template.short.recording.json) for a vertical short and [template.course.recording.json](template.course.recording.json) for a course lesson. Set `preset` (`product-demo`, `youtube-tutorial`, `short-vertical`, `square-social`, `course-lesson`, or `app-preview`) to fill the viewport, output size, and stage for that kind of video; fields the definition sets win. The owned recorder adapter is the default and does not modify testreel package files.
+
+Browser recordings use sharp capture: the page renders at the scale that fills the stage, so text is drawn at the output resolution, and Chromium's lossless frames go into one near-lossless intermediate with the stage (background, window bar, rounded corners, and the optional `stage.headline`) drawn in the same pass. `quality.capture: "standard"` returns to testreel's recorder, which the linear cursor and recording-speed changes still use.
 
 For native applications, start from [template.desktop-recording.json](template.desktop-recording.json). Prefer a browser or remote-debug URL for Electron, Tauri, or WebView applications because DOM selectors are more stable than coordinates and screenshots. Native desktop definitions support Windows, Linux X11, and macOS screen capture with coordinate or reference-image actions. Read [README.md](README.md) for platform permissions and limitations.
 
@@ -62,7 +64,7 @@ Use `authRefresh` with environment-provided credentials for expiring sessions. N
 
 Build a clear tutorial around the viewer's intended outcome:
 
-- Start from a 1920x1080 browser viewport and render client-facing browser demos at 2560x1440 unless the user requests another format.
+- Pick the preset for the platform. Product demos and tutorials render at 2560x1440 from a 1920x1080 or 1600x900 page; shorts render at 1080x1920 with a headline above the window and captions below it.
 - Place the product inside a dark presentation stage with 32 pixels of padding, a 16-pixel corner radius, visible window chrome, and a descriptive title instead of a raw URL.
 - Use a large pointer cursor with human motion, visible click ripples, controlled scrolls, and short holds so viewers can follow every interaction.
 - Zoom to roughly 1.3x to 1.5x around the control or result being explained, then return to 1x before moving to another section.
@@ -95,6 +97,8 @@ node ~/.demo_video/scripts/generate-narration.mjs demo/<name>.recording.json --r
 Write the approved caption in `narration`. Use canonical spellings such as `google.com` and `API`, and write complete email addresses with their domain suffix. The script prepares the complete narration before synthesis. It automatically speaks common domains as "google dot com" and reads the at sign and dots aloud in email addresses. A spoken address in `narration`, such as "google dot com", is captioned as `google.com`, and the review lists each such change; write "dot-com" when you mean the word. Use `narrationConfig.pronunciations` or `pronunciationFile` for project terms and address exceptions. Set `strictNarration: true` for production work so long sentences and unknown acronyms stop the render.
 
 Both engines read plain capitals letter by letter, so map a spelled abbreviation to itself (`"SPF": "SPF"`). Never spell letters with spaces or as words: "A P I" is read as "a P I" and "ay pee eye" as "eye pee eye". Use hyphenated letters (`"AWS": "A-W-S"`) for the few abbreviations read as words. Plurals such as "IDs" are spelled automatically ("I-Dees") so the s stays audible. For words spelled alike but said differently, set `spokenNarration` on the step: the caption keeps `narration` and the voice speaks the override, for example past-tense "read" written as "red".
+
+Kokoro reports when every word is spoken, so captions are timed from the narration itself and `generate-subtitles.mjs` writes phrase-level cues and a `<name>.words.json` sidecar without a speech-alignment pass. For narration in the user's own voice, set `engine: "clone"` with a voice profile; read [references/voice-cloning.md](references/voice-cloning.md) first, because cloning requires the speaker's recorded consent and two of its four engines forbid commercial use.
 
 Audio mastering is enabled by default. It applies speech-band filtering, compression, loudness normalization, and limiting. Keep it enabled unless a supplied voice track is already mastered. Kokoro v1.0 is the primary engine, with the US English male voice `am_michael` and the full-precision model; `kokoroVoice`, `kokoroPrecision` (`fp32`, `fp16`, `int8`), and `kokoroLang` change them. Piper is the second engine: use `engine: "piper"` with `piperVoice: "en_US-ryan-medium"` when the user asks for Piper or Kokoro is unavailable. Review the selected voice model card before client delivery.
 
@@ -148,7 +152,7 @@ node ~/.demo_video/scripts/merge-videos.mjs demo/output/<name>.mp4 \
   demo/output/<name>__part1.mp4 demo/output/<name>__part2.mp4
 ```
 
-Generate captions from measured narration timing. For narrated delivery, pass the generated file as the approved source when aligning to speech so the captions keep the script's domain, product, and abbreviation spellings.
+Generate captions from measured narration timing. With Kokoro, the cues come from the narration's own word timings and need no alignment. For other engines, pass the generated file as the approved source when aligning to speech so the captions keep the script's domain, product, and abbreviation spellings; alignment also writes the word timings that word-highlight captions use.
 
 ```bash
 node ~/.demo_video/scripts/generate-subtitles.mjs demo/output/<name>.srt \
@@ -161,7 +165,7 @@ node ~/.demo_video/scripts/align-subtitles.mjs \
 
 Review the exported SRT against the approved script and the final audio. Check that captions use canonical spellings, appear when spoken, use short phrase-level cues, and occupy no more than two lines. Use `reflow-subtitles.mjs` only when speech alignment is unavailable.
 
-Export the clean video, burned version, white bold ASS captions on black boxes, and SRT together:
+Export the clean video, burned version, ASS captions, and SRT together. Delivery also sets platform loudness (`loudness: "youtube"` is -14 LUFS), mixes a ducked music bed, adds intro and outro cards, writes chapters and a thumbnail, and fits a 16:9 master into 9:16 or 1:1; `preset` sets these per platform:
 
 ```bash
 node ~/.demo_video/scripts/deliver-video.mjs demo/delivery.json
@@ -222,4 +226,4 @@ node ~/.demo_video/scripts/self-test.mjs --with-ocr
 node ~/.demo_video/scripts/release-test.mjs
 ```
 
-The self-test covers the owned recorder with the human cursor, the linear cursor limit, human path planning, conditional and response-bound actions, cached voice selection, narration pronunciation and spoken overrides, the narration comparison rule, audio mastering, pacing analysis, encoder selection, GOP patching, OCR evidence, and a mocked semantic endpoint. Add `--with-asr` to test pronunciation scoring when the tiny faster-whisper model is already cached. The release test uses TinyTTS; add `--with-kokoro` or `--with-piper` to run its narration checks with that engine. The bundled CI workflow runs the core suite on Windows, macOS, and Linux.
+The self-test covers the owned recorder with the human cursor and sharp capture, the linear cursor limit, human path planning, conditional and response-bound actions, cached voice selection, narration pronunciation and spoken overrides, the narration comparison rule, audio mastering, pacing analysis, encoder selection, GOP patching, OCR evidence, and a mocked semantic endpoint. Add `--with-asr` to test pronunciation scoring when the tiny faster-whisper model is already cached. The release test covers delivery (presets, caption styles, word timings, cards, music, chapters, loudness, reframing, and thumbnails) and uses TinyTTS; add `--with-kokoro` or `--with-piper` to run its narration checks with that engine. The bundled CI workflow runs the core suite on Windows, macOS, and Linux.

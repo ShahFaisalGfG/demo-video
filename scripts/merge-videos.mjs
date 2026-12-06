@@ -73,9 +73,14 @@ const listContent = parts
   .join('\n');
 fs.writeFileSync(listPath, listContent);
 
+// The concat demuxer drops global tags, so the first part's comment (a cloned-voice label) is written back.
+const comment = JSON.parse(execFileSync(ffprobePath, ['-v', 'error', '-show_entries', 'format_tags=comment', '-of', 'json', parts[0]],
+  { encoding: 'utf-8' })).format?.tags?.comment;
+
 try {
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-  execFileSync(ffmpegPath, ['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c', 'copy', outputPath], { stdio: 'inherit' });
+  execFileSync(ffmpegPath, ['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c', 'copy',
+    ...(comment ? ['-metadata', `comment=${comment}`] : []), outputPath], { stdio: 'inherit' });
   const blankSegments = findBlankSegments(outputPath, path.dirname(outputPath), { minimumMs: 2000 });
   if (blankSegments.length) {
     const summary = blankSegments

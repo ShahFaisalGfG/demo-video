@@ -49,3 +49,9 @@ export function retimeCues(cues, timeline, allowCutSpeech = false) {
   }
   return result;
 }
+
+/** Map one source time to output time, or null when a cut removes it. */
+export function mapTime(timeline, time) {
+  const segment = timeline.segments.find((candidate) => time >= candidate.start - 0.0005 && time <= candidate.end + 0.0005);
+  return segment ? segment.outputStart + (Math.min(Math.max(time, segment.start), segment.end) - segment.start) / segment.speed : null;
+}

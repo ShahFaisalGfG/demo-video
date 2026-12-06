@@ -81,7 +81,7 @@ function visualDefinition(value) {
   if (!value || typeof value !== 'object') return value;
   const output = {};
   for (const [key, child] of Object.entries(value)) {
-    if (key === 'narration' || key === 'spokenNarration' || key === 'narrationConfig') continue;
+    if (['narration', 'spokenNarration', 'narrationConfig', 'chapter'].includes(key)) continue;
     output[key] = visualDefinition(child);
   }
   return output;
@@ -94,7 +94,9 @@ if (!reuseVideoPath && resolvedDef.quality?.cacheVisualCapture === true) {
     .update(JSON.stringify(visualDefinition(resolvedDef)))
     .digest('hex')
     .slice(0, 20);
-  visualCachePath = path.join(cacheDir, 'visual-cache', `${visualHash}.mp4`);
+  // Sharp captures cache as Matroska and standard ones as MP4; either may hold this definition's capture.
+  visualCachePath = ['.mkv', '.mp4'].map((extension) => path.join(cacheDir, 'visual-cache', visualHash + extension))
+    .find((candidate) => fs.existsSync(candidate)) ?? path.join(cacheDir, 'visual-cache', visualHash);
   if (fs.existsSync(visualCachePath)) {
     try {
       if (probeMs(visualCachePath) > 0) automaticReusePath = visualCachePath;
@@ -357,6 +359,10 @@ const outputScale = resolvedDef.outputSize
     `pad=${resolvedDef.outputSize.width}:${resolvedDef.outputSize.height}:(ow-iw)/2:(oh-ih)/2`
   : '';
 
+// Cloned narration is labelled in the file, and delivery carries the label into every export.
+const clonedVoice = manifest.find((entry) => entry.engine === 'clone')?.voice;
+const disclosure = clonedVoice
+  ? ['-metadata', `comment=Narration: synthetic voice ${clonedVoice}, cloned with the speaker's recorded consent`] : [];
 execFileSync(ffmpegPath, [
   '-i', videoPath,
   '-i', finalTrackPath,
@@ -367,7 +373,7 @@ execFileSync(ffmpegPath, [
   `apad=pad_dur=${audioPadSec}[a]`,
   '-map', '[v]', '-map', '[a]',
   ...encoder.args, '-pix_fmt', 'yuv420p',
-  '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart',
+  '-c:a', 'aac', '-b:a', '192k', ...disclosure, '-movflags', '+faststart',
   '-y', outPath,
 ], { stdio: 'ignore' });
 
@@ -413,6 +419,7 @@ if (qualityCfg.pacingAnalysis === true) {
 }
 
 if (recordedFresh && visualCachePath) {
+  visualCachePath = visualCachePath.replace(/\.(mkv|mp4)$/, '') + path.extname(videoPath);
   fs.mkdirSync(path.dirname(visualCachePath), { recursive: true });
   fs.copyFileSync(videoPath, visualCachePath);
   console.log(`[${name}] cached visual capture ${visualCachePath}`);

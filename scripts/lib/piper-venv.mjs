@@ -25,6 +25,8 @@ import { systemPython, venvBin } from './python-venv.mjs';
 
 const VENV_DIRNAME = '.demovideo_venv';
 const MIN_PIPER_VERSION = '1.6.0';
+// Piper 1.9 renamed its module to piper_tts and keeps the old name only until 2.0.
+const PIPER_REQUIREMENT = `piper-tts>=${MIN_PIPER_VERSION},<2`;
 
 let cached;
 
@@ -73,7 +75,7 @@ function createVenv(venvDir) {
   console.log(`[piper-venv] creating isolated venv at ${venvDir} ...`);
   execFileSync(systemPython('Piper narration'), ['-m', 'venv', venvDir], { stdio: 'inherit' });
   console.log('[piper-venv] installing piper-tts ...');
-  execFileSync(venvBin(venvDir, 'pip'), ['install', '--quiet', `piper-tts>=${MIN_PIPER_VERSION}`], {
+  execFileSync(venvBin(venvDir, 'pip'), ['install', '--quiet', PIPER_REQUIREMENT], {
     stdio: 'inherit',
   });
 }
@@ -85,8 +87,8 @@ function repairVenv(venvDir) {
 }
 
 function updateVenv(venvDir) {
-  console.log(`[piper-venv] upgrading piper-tts in ${venvDir} ...`);
-  execFileSync(venvBin(venvDir, 'pip'), ['install', '--quiet', '--upgrade', `piper-tts>=${MIN_PIPER_VERSION}`], {
+  console.log(`[piper-venv] installing ${PIPER_REQUIREMENT} in ${venvDir} ...`);
+  execFileSync(venvBin(venvDir, 'pip'), ['install', '--quiet', '--upgrade', PIPER_REQUIREMENT], {
     stdio: 'inherit',
   });
 }
@@ -109,7 +111,7 @@ export function ensurePiperEnv(cfg = {}) {
     repairVenv(venvDir);
   } else {
     const version = installedVersion(venvDir);
-    if (!version || !isAtLeast(version, MIN_PIPER_VERSION)) {
+    if (!version || !isAtLeast(version, MIN_PIPER_VERSION) || isAtLeast(version, '2.0.0')) {
       updateVenv(venvDir);
     }
   }

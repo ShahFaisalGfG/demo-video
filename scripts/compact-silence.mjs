@@ -5,6 +5,7 @@ import ffmpegPath from 'ffmpeg-static';
 import ffprobeStatic from 'ffprobe-static';
 import { demoVideoHome, projectCacheDir } from './lib/npm-env.mjs';
 import { selectEncoder } from './lib/encoder.mjs';
+import { readChapters, readWords, retimeWords, writeChapters, writeWords } from './lib/word-timings.mjs';
 
 const ffprobePath = ffprobeStatic.path;
 const [inputVideo, inputSrt, outputVideo, outputSrt, ...options] = process.argv.slice(2);
@@ -126,6 +127,18 @@ const rewritten = cues.map((cue, index) => [
   cue.text,
 ].join('\n')).join('\n\n') + '\n';
 fs.writeFileSync(outputSrt, rewritten, 'utf8');
+// Word timings and chapters beside the input captions follow the same time map.
+const mapOrDrop = (time) => {
+  try {
+    return mapTime(time);
+  } catch {
+    return null;
+  }
+};
+writeWords(outputSrt, retimeWords(readWords(inputSrt), mapOrDrop));
+writeChapters(outputSrt, (readChapters(inputSrt) ?? [])
+  .map((chapter) => ({ ...chapter, start: mapOrDrop(Number(chapter.start)) }))
+  .filter((chapter) => chapter.start !== null));
 
 const filterLines = [];
 filterLines.push(`[0:v]split=${segments.length}${segments.map((_, i) => `[vs${i}]`).join('')}`);

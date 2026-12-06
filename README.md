@@ -1,8 +1,8 @@
 <div align="center">
 
-# Demo Video
+# Demo Video Studio
 
-**An Agent Skill that records narrated product demos and step-by-step tutorials of websites and desktop apps - framed, captioned, and verified.**
+**An Agent Skill that turns websites and desktop apps into narrated tutorials, product demos, Shorts, and course lessons - framed, captioned, and verified.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-0078D4.svg)](#platform-coverage)
@@ -14,7 +14,7 @@
 
 ---
 
-Demo Video is a **free, open-source**, portable [Agent Skill](SKILL.md) that turns a website or desktop workflow into a polished MP4. Your coding agent writes a recording definition, records the flow through Playwright or native screen capture with a cursor that moves like a hand, narrates it with a local Kokoro voice, checks that narration with speech recognition, adds synchronized captions, and checks the encoded video for the evidence the narration promises. Everything runs on your machine, in an isolated runtime that never touches the project being demonstrated.
+Demo Video Studio (skill name `demo-video`) is a **free, open-source**, portable [Agent Skill](SKILL.md) that turns a website or desktop workflow into a polished MP4. Your agent writes a recording definition, records the flow through Playwright or native screen capture with a cursor that moves like a hand, narrates it with a local Kokoro voice (or your own cloned voice), checks that narration with speech recognition, adds synchronized captions, and checks the encoded video for the evidence the narration promises. One preset turns the same workflow into a YouTube tutorial, a vertical short for Shorts, TikTok, and Reels, a square feed post, or a course lesson. Everything runs on your machine, in an isolated runtime that never touches the project being demonstrated.
 
 > *Show it. Say it. Prove it.*
 
@@ -22,10 +22,10 @@ Demo Video is a **free, open-source**, portable [Agent Skill](SKILL.md) that tur
 
 ## Table of Contents
 
-- [Demo Video](#demo-video)
+- [Demo Video Studio](#demo-video-studio)
   - [Table of Contents](#table-of-contents)
   - [Who Is This For?](#who-is-this-for)
-  - [Why Demo Video?](#why-demo-video)
+  - [Why Demo Video Studio?](#why-demo-video-studio)
   - [Features](#features)
   - [Download \& Install](#download--install)
     - [Supported agents](#supported-agents)
@@ -42,7 +42,8 @@ Demo Video is a **free, open-source**, portable [Agent Skill](SKILL.md) that tur
     - [Publishing a release](#publishing-a-release)
   - [Contributing](#contributing)
   - [Changelog](#changelog)
-    - [v1.6.1 - November 2026 *(current)*](#v161---november-2026-current)
+    - [v1.7.0 - December 2026 *(current)*](#v170---december-2026-current)
+    - [v1.6.1 - November 2026](#v161---november-2026)
     - [v1.6.0 - November 2026](#v160---november-2026)
     - [v1.5.0 - October 2026](#v150---october-2026)
   - [License \& Credits](#license--credits)
@@ -56,18 +57,20 @@ Demo Video is a **free, open-source**, portable [Agent Skill](SKILL.md) that tur
 - **Product teams** producing release walkthroughs, onboarding videos, and how-to guides
 - **Agencies and freelancers** delivering client demos with clean and captioned versions
 - **Trainers and support teams** who keep tutorials current as the product changes
+- **Content creators** making YouTube tutorials, Shorts, TikTok and Reels how-tos, and course lessons with word-highlight captions, music, and their own voice
 
 ---
 
-## Why Demo Video?
+## Why Demo Video Studio?
 
-Screen recordings drift out of date, and redoing one by hand means recording, narrating, captioning, and editing all over again. Demo Video makes the demo a file your agent can rerun.
+Screen recordings drift out of date, and redoing one by hand means recording, narrating, captioning, and editing all over again. Demo Video Studio makes the video a file your agent can rerun.
 
 - 🎬 **Recorded from a definition** - verified selectors and actions, so the next release is one command away
 - 🗣️ **Local narration** - natural Kokoro voices (Piper as the second engine) run offline, cached per sentence, with pronunciation rules for product names
 - 🖱️ **Human cursor** - curved, eased reaches timed like a hand, in browser and desktop recordings
 - 👂 **Heard, not assumed** - speech recognition checks every narration line and the finished soundtrack against the script
-- 💬 **Captions that match the speech** - phrase-level cues aligned to detected speech, in ASS and SRT
+- 💬 **Captions that match the speech** - timed from the narration's own word timings, with word-highlight captions for short-form video, in ASS and SRT
+- 📱 **Every format** - 16:9 tutorials, 9:16 shorts, 1:1 feed posts, and course lessons from presets, recorded natively at full resolution
 - ✅ **Proof, not hope** - DOM, OCR, and image checks confirm the encoded frames show what the narration says
 - 🧪 **Isolated runtime** - browsers, models, and Python environments live under `~/.demo_video`, never in your project
 
@@ -78,10 +81,14 @@ Screen recordings drift out of date, and redoing one by hand means recording, na
 - **Website recording** through Playwright with verified DOM selectors and state-aware actions: `check`, `uncheck`, `clickResponse`, `assert`, `if`, and `upload`
 - **Native desktop recording** on Windows, Linux X11, and macOS, with coordinate, ratio, and image-based actions
 - **Presentation stage** - a dark stage with window chrome, a large cursor, click ripples, controlled scrolls, and focus zooms, rendered at 2560x1440 for client demos
+- **Sharp capture** - the page renders at the output resolution and goes into one near-lossless intermediate, so small text stays crisp (SSIM 0.998 against 0.90 for the previous capture path on a text-heavy page)
+- **Creator presets** - `product-demo`, `youtube-tutorial`, `short-vertical`, `square-social`, `course-lesson`, and `app-preview` set the size, stage, captions, loudness, and length limits for each platform
+- **Creator delivery** - word-highlight captions, platform loudness, dual-mono stereo for course platforms, a music bed that ducks under the voice, intro and outro cards, chapters for the MP4 and the YouTube description, thumbnails, and 9:16 or 1:1 conversion of finished masters
+- **Your own voice** - optional voice cloning with Qwen3-TTS (GPU) or NeuTTS Air (CPU), both Apache-2.0, from a reference recording and a verified consent recording; installs only when you use it
 - **Human cursor motion** - curved arcs, minimum-jerk speed, Fitts-law timing, and a small overshoot on long reaches; drawn in the page for browser recordings (no move limit) and driven through the system pointer for desktop recordings, with human typing rhythm and a foreground-window guard
 - **Kokoro narration** with the full-precision model and the `am_michael` voice by default, Piper as the second engine, automatic voice selection, tested pronunciation rules, per-step spoken overrides, audio mastering, and a cache that reuses unchanged clips
 - **Narration verification** - faster-whisper transcribes every clip and the final soundtrack, compares the words with the captions, measures caption offsets, and lists heteronyms with their phonemes
-- **Captions** generated from measured narration timing and aligned to speech with faster-whisper
+- **Captions** cut from Kokoro's word timings, or aligned to speech with faster-whisper for other voices
 - **Paired delivery** - clean MP4, captioned MP4, ASS, and SRT from one timeline that stays synchronized after cuts and speed changes
 - **Fast revisions** - replace audio without re-recording, cut intervals, change speed, and patch a short section of a long H.264 video without a full re-encode
 - **Evidence gates** - DOM evidence, OCR and reference-image checks on final frames, and optional semantic checks through a local Qwen3-VL endpoint
@@ -123,6 +130,7 @@ The skill follows the Agent Skills `SKILL.md` format:
 - Python 3.10 or newer for Kokoro, Piper, subtitle alignment, narration verification, OCR, desktop automation, or updates
 - Internet access for the first model and browser download
 - At least 4 GB of free cache space for models and caches; more when using local VLMs
+- For voice cloning (optional): Python 3.10 to 3.13, 4 to 8 GB of free space per engine, and an NVIDIA GPU for the fastest engine; NeuTTS Air runs on the CPU
 
 ### Updates
 
@@ -190,7 +198,8 @@ macOS native capture requires Screen Recording permission. Native automation req
 
 ## Local Models
 
-- Kokoro v1.0 is the primary narration engine. Its full-precision model and voices (354 MB) download once, are checked against pinned SHA-256 digests, and remain cached; `kokoroPrecision` selects the smaller `fp16` or `int8` model.
+- Kokoro v1.0 is the primary narration engine. Its full-precision model and voices (354 MB) download once from the timed `model-files-v1.1` export, are checked against pinned SHA-256 digests, and remain cached; `kokoroPrecision` selects the smaller `fp16` or `int8` model.
+- Voice cloning is optional and installs per engine on first use: Qwen3-TTS (about 2.5 GB) or NeuTTS Air (about 3 GB, Hugging Face login required), plus PyTorch and a 400 MB speaker-check model. XTTS-v2 and OmniVoice are available as fallbacks whose weights forbid commercial use. See [references/voice-cloning.md](references/voice-cloning.md).
 - Piper is the second engine (`engine: "piper"`, default voice `en_US-ryan-medium`). Engine failures stop the render; another engine runs only when `fallbackEngine` names it.
 - faster-whisper aligns captions to speech, scores voice pronunciation, and verifies narration (`large-v3-turbo` by default for verification).
 - Qwen3-VL semantic evidence works through an OpenAI-compatible local endpoint. Set `DEMO_VLM_BASE_URL` and optionally `DEMO_VLM_MODEL`.
@@ -233,7 +242,7 @@ Add `--with-kokoro` or `--with-piper` to the release test to run its narration c
 
 ## Versioning & Releases
 
-Demo Video follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`. The version lives in one place, the [VERSION](VERSION) file. Releases are tagged `v<version>` and published as **Demo Video v\<version\>** with four files:
+Demo Video Studio follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`. The version lives in one place, the [VERSION](VERSION) file. Releases are tagged `v<version>` and published as **Demo Video Studio v\<version\>** with four files:
 
 | File | Contents |
 | --- | --- |
@@ -297,7 +306,15 @@ Keep credentials, client recordings, and generated media out of commits. For sig
 
 ## Changelog
 
-### v1.6.1 - November 2026 *(current)*
+### v1.7.0 - December 2026 *(current)*
+- 🎬 **Demo Video Studio** - the skill's new display name; the skill name stays `demo-video`
+- 🔍 **Sharp capture** - native-resolution frames and one near-lossless intermediate replace the VP8 and VP9 passes
+- 📱 **Creator presets** for YouTube tutorials, Shorts, TikTok, Reels, feed posts, course lessons, and app previews
+- 💬 **Word-highlight captions** timed from Kokoro's own word timings
+- 🎵 **Creator delivery** - loudness targets, ducked music, cards, chapters, thumbnails, and 9:16 or 1:1 conversion
+- 🗣️ **Your own voice** - optional voice cloning with consent checks, speaker checks, and a watermark
+
+### v1.6.1 - November 2026
 - 🔔 **Update notices** - bootstrap checks once a day for a newer release and prints one line naming the update command
 - 🔏 **Signed updates** - `update-skill.mjs` installs a release only when its manifest signature and archive checksum match, after you agree
 - 🗂️ **Every installed copy updated** across Claude Code, Codex, Cursor, and the shared skill folder, keeping the newest backup of each
@@ -335,7 +352,7 @@ Built with ❤️ by **Shah Faisal** · [Portfolio](https://shahfaisalgfg.github
 
 ## Support the Project
 
-Demo Video is free and will always stay free. If it saved you an afternoon of recording and editing, here are a few ways to give back:
+Demo Video Studio is free and will always stay free. If it saved you an afternoon of recording and editing, here are a few ways to give back:
 
 - ⭐ **Star the repo** - it helps others find the project
 - 🐛 **Report a bug** - a flow that won't record is worth an issue
@@ -343,7 +360,7 @@ Demo Video is free and will always stay free. If it saved you an afternoon of re
 - 🔁 **Share it** - tell a friend or a team that ships demos
 - 🛠️ **Contribute code** - see [Contributing](#contributing)
 
-**[★ Star Demo Video on GitHub](https://github.com/ShahFaisalGfG/demo-video)**
+**[★ Star Demo Video Studio on GitHub](https://github.com/ShahFaisalGfG/demo-video)**
 
 ---
 

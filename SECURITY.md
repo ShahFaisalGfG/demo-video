@@ -17,3 +17,5 @@ Report suspected command injection, unsafe path handling, credential exposure, u
 - Downloaded browser and model artifacts remain under `~/.demo_video`; delete that directory to remove cached runtimes.
 - Skill updates install only after the release manifest's ECDSA signature and the archive's SHA-256 checksum match, and only when the user runs or approves `update-skill.mjs`.
 - macOS Accessibility, macOS Screen Recording, Linux display access, and Windows desktop control should be granted only while needed.
+- Voice profiles hold a recording of a person's voice, a consent recording, and a speaker embedding under `~/.demo_video/voices`. They never leave the machine. Create one only for your own voice or with the speaker's written permission, and remove it with `voice-profile.mjs delete <profile>`, which also deletes every cached clip made with it.
+- Cloning model downloads come from pinned Hugging Face revisions. NeuTTS Air needs your own Hugging Face login; the skill never asks for or stores the token.

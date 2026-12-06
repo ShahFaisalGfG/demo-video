@@ -145,7 +145,9 @@ export function prepareNarration(text, config = {}, baseDir = process.cwd(), spo
   const speechSource = String(spoken ?? displayText).replace(/\s+/g, ' ').trim();
   const normalized = speechSource.replace(/[\u2013\u2014]/g, ',').replace(/\s*,\s*/g, ', ');
   const dictionary = loadDictionary(config, baseDir);
-  const spokenText = spellPlurals(readWrittenContacts(normalized, dictionary), dictionary).replace(/\s+/g, ' ').trim();
+  // espeak-ng drops the s of abbreviation plurals, so Kokoro and Piper hear them spelled; cloning models read "IDs" as written.
+  const contacts = readWrittenContacts(normalized, dictionary);
+  const spokenText = (config.engine === 'clone' ? contacts : spellPlurals(contacts, dictionary)).replace(/\s+/g, ' ').trim();
   const warnings = lintNarration(speechSource, { ...config, baseDir });
   if (config.strictNarration && warnings.length) {
     throw new Error(`Narration quality check failed: ${warnings.join(' ')}`);

@@ -46,19 +46,21 @@ function runs(python, args) {
   }
 }
 
-function importCheck(imports) {
-  return ['-I', '-c', imports.map((name) => `import ${name}`).join('; ')];
+/** Interpreter arguments that import each module, then run an optional capability check such as a version test. */
+function importCheck(imports, check) {
+  return ['-I', '-c', [...imports.map((name) => `import ${name}`), ...(check ? [check] : [])].join('; ')];
 }
 
 /** Report whether a venv exists and imports its modules, without installing anything. */
-export function venvReady(venvDir, imports) {
+export function venvReady(venvDir, imports, check) {
   const python = venvPython(venvDir);
-  return fs.existsSync(python) && runs(python, importCheck(imports));
+  return fs.existsSync(python) && runs(python, importCheck(imports, check));
 }
 
 /**
  * Create, repair, or complete a venv until its import check passes.
- * `spec` holds `imports` (module names), `packages` (pip requirements), and `purpose` (for messages).
+ * `spec` holds `imports` (module names), `packages` (pip requirements), `purpose` (for messages), and an optional
+ * `check`: a Python statement that fails when installed packages are too old, so pip upgrades them in place.
  */
 export function ensureVenv(venvDir, spec) {
   const key = `${venvDir}|${spec.imports.join(',')}`;
@@ -73,11 +75,11 @@ export function ensureVenv(venvDir, spec) {
     console.log(`[${spec.purpose}] creating isolated environment at ${venvDir} ...`);
     execFileSync(systemPython(spec.purpose), ['-m', 'venv', venvDir], { stdio: 'inherit' });
   }
-  if (!runs(python, importCheck(spec.imports))) {
+  if (!runs(python, importCheck(spec.imports, spec.check))) {
     console.log(`[${spec.purpose}] installing ${spec.packages.join(', ')} ...`);
     execFileSync(python, ['-m', 'pip', 'install', '--quiet', '--disable-pip-version-check', ...spec.packages],
       { stdio: 'inherit' });
-    if (!runs(python, importCheck(spec.imports))) {
+    if (!runs(python, importCheck(spec.imports, spec.check))) {
       throw new Error(`[${spec.purpose}] ${spec.imports.join(', ')} still fails to import in ${venvDir}.`);
     }
   }

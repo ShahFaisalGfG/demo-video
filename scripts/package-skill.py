@@ -5,7 +5,8 @@ import zipfile
 from pathlib import Path
 
 
-EXCLUDED = {".git", "dist", "__pycache__", ".DS_Store"}
+# research/ holds review notes for maintainers, not files the skill uses.
+EXCLUDED = {".git", "dist", "__pycache__", ".DS_Store", "research"}
 
 
 def included(path: Path) -> bool:

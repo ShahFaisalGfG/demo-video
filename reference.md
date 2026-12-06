@@ -1,4 +1,4 @@
-# Reference: demo-video pipeline
+# Reference: Demo Video Studio pipeline
 
 ## Prerequisites
 
@@ -41,7 +41,7 @@ Nothing this skill needs - npm packages, the Chromium browser, the Python venv, 
 
 `scripts/lib/python-venv.mjs` gives every feature environment the same lifecycle: it finds `python3` or `python`, creates the venv when it is missing, recreates it when its interpreter no longer starts, and installs the feature's packages when its import check fails. Kokoro, alignment, OCR, and desktop input use it directly.
 
-Kokoro model files come from the kokoro-onnx `model-files-v1.0` release. Each download streams to a `.partial` file, is checked against a pinned SHA-256 digest, and only then takes its final name in `~/.demo_video/.demovideo_voices/kokoro`. Place the files there yourself for offline or proxied hosts; a file with the expected size is used without downloading.
+Kokoro model files come from the kokoro-onnx `model-files-v1.1` release, which exports the same v1.0 English model with a duration output, so every clip reports when each word is spoken. A file from the older release fails the size check and is downloaded again once. Each download streams to a `.partial` file, is checked against a pinned SHA-256 digest, and only then takes its final name in `~/.demo_video/.demovideo_voices/kokoro`. Place the files there yourself for offline or proxied hosts; a file with the expected size is used without downloading.
 
 | Precision | File | Size | Use |
 |---|---|---|---|
@@ -87,6 +87,14 @@ flowchart LR
 Only `url` and `steps` are required by the owned recorder adapter. `narration` is a pipeline field used for audio, timing, and captions.
 
 Root-level options worth knowing (full list at `node_modules/testreel/dist/docs/recording-definitions.md` once installed): `viewport`, `outputSize`, `outputFormat` (`mp4`/`gif`/`webm`), `colorScheme`, `speed`, `cursor` (style/size/color), `chrome` (macOS-style window chrome), `background` (padding/color/gradient), `storageState`/`cookies`/`localStorage`/`setup` (auth flows).
+
+Pipeline options:
+
+- `preset` fills the viewport, output size, and stage for a kind of video; see [references/creator.md](references/creator.md). Fields the definition sets win.
+- `stage.headline` draws a headline above the window on tall and square outputs.
+- `quality.capture` is `"sharp"` (default where available) or `"standard"` (testreel's recorder).
+- `zoom: false` makes the recorder refuse zoom steps, as App Store previews require.
+- A step's `chapter` starts a chapter at that step; `generate-subtitles.mjs` lists it in `<name>.chapters.json`.
 
 ### Polished browser presentation baseline
 
@@ -233,6 +241,8 @@ The first run creates `~/.demo_video/.demovideo_ocr_venv` and installs RapidOCR,
 
 `compact-silence.mjs` uses SRT cue boundaries as the narration authority. Narrated spans remain at normal speed. Each gap plays at a whole-number speed up to `--silence-speed` (a whole number of 2 or more) while keeping the configured minimum visible gap; a gap too short for 2x stays at normal speed. Whole-number speeds keep every second, third, or fourth frame evenly, while fractional speeds drop frames unevenly and make motion stutter. The script re-encodes the video at the source frame rate and writes a retimed SRT from the same piecewise mapping. Use it only after the full merged MP4 and SRT pass their ordinary checks.
 
+`generate-subtitles.mjs` builds captions from the narration manifests. When every clip carries word timings (Kokoro), it cuts phrase-level cues of up to 8 words and two lines of 39 characters from them (`--max-words`, `--max-line-chars`), joins a lone last word to its phrase, and writes the exact word times as `<name>.words.json` beside the SRT; `--per-step` keeps one cue per narrated step. Steps with a `chapter` title become `<name>.chapters.json`. `compact-silence.mjs`, `reflow-subtitles.mjs`, and `deliver-video.mjs` carry the word timings through every timing change.
+
 `reflow-subtitles.mjs` converts long narration cues into phrase-level closed captions. It limits word count and line length, balances each phrase across at most two lines, and distributes the original cue interval proportionally across the smaller captions. Run it after merging, insertion, compaction, or any other operation that changes subtitle timestamps.
 
 `align-subtitles.mjs` is the preferred caption path when timing precision matters. It uses faster-whisper word timestamps in a dedicated `~/.demo_video/.demovideo_align_venv`. With `--source-srt`, a longest-common-subsequence alignment keeps approved transcript wording while using detected words as time anchors and interpolating only unmatched words. It can use the spoken words "google dot com" to time the single written token google.com. The model is downloaded once and cached by Hugging Face outside the project.
@@ -263,7 +273,11 @@ Set `quality.cacheVisualCapture: true` to opt into visual caching. The cache key
 
 | Field | Default | Meaning |
 |---|---|---|
-| `engine` | `"kokoro"` | `"kokoro"`, `"piper"`, or `"tiny-tts"` |
+| `engine` | `"kokoro"` | `"kokoro"`, `"piper"`, `"tiny-tts"`, or `"clone"` (a voice profile; see [references/voice-cloning.md](references/voice-cloning.md)) |
+| `cloneVoice` | - | Voice profile name for `engine: "clone"` |
+| `cloneModel` | `"auto"` | `"qwen3-tts"`, `"neutts-air"`, `"xtts"`, or `"omnivoice"`; `auto` picks Qwen3-TTS with an NVIDIA GPU and NeuTTS Air without one. XTTS-v2 and OmniVoice weights forbid commercial use |
+| `cloneDevice` | `"auto"` | `"gpu"`, `"cpu"`, or `"auto"` (a large GPU directly; a small GPU is timed against the CPU) |
+| `cloneLanguage` | engine default | Language code such as `"en"` for cloning engines that speak several languages |
 | `fallbackEngine` | `null` | `"piper"` or `"tiny-tts"` allows an engine change when the primary fails; otherwise failures stop synthesis. Narration within one definition that mixes voices stops the render |
 | `cacheNarration` | `true` | Reuse clips with matching speech and voice settings; false forces synthesis |
 | `kokoroVoice` | `"am_michael"` | Kokoro voice (US English male); its prefix selects the language (`am_`/`af_` US English, `bm_`/`bf_` British English) |
@@ -391,6 +405,8 @@ Use DOM recording for Electron, Tauri, and WebView applications whenever a remot
 
 `scripts/lib/recorder-adapter.mjs` owns action execution and uses testreel only through its exported `recordPage`, cursor, and post-processing functions. Bootstrap never rewrites files under `node_modules`. This keeps upgrades inspectable and prevents an upstream package layout change from leaving a partially patched installation.
 
+Sharp capture (`scripts/lib/sharp-capture.mjs`) is the default for the human cursor at recording speed 1. Playwright's own recorder writes VP8 at a fixed 1 Mbps and testreel then re-encodes it as realtime VP9 before its final H.264 pass, so small text lost detail twice and was then scaled up; measured on a text-heavy page, those frames scored SSIM 0.90 against a native QHD capture. Sharp capture lays out the stage first (`stageLayout`), renders the page at the device scale factor that fills the stage's content box (the CSS viewport and layout stay the same), takes Chromium's screencast frames as lossless PNGs, holds each frame until the next on its own timestamp for a constant 30 fps, and writes one x264 CRF 12 intermediate (`<name>-capture.mkv`) at the output size. The stage (background, shadow, window bar, rounded corners, and `stage.headline`) is rendered once as an SVG-backed PNG with a transparent hole for the page and drawn in the same FFmpeg pass. The same page scored SSIM 0.998, and the compiler's final encode is the only other lossy step. Tall and square outputs keep the top 17% and bottom 26% (portrait) or 10% and 16% (square) of the frame clear of the window, for the headline, the platforms' own buttons, and captions. testreel's recorder still runs the actions, with a stand-in for its video, and the standard path remains for the linear cursor, recording-speed changes, and GIF output.
+
 `cursor.motion` selects the cursor. `"human"` (default) disables testreel's composited cursor and draws testreel's cursor images inside the page from `scripts/lib/human-cursor.mjs`: a closed shadow root on top of the page, moved along a planned path before every pointer action (`click`, `clickResponse`, `type`, `fill`, `clear`, `select`, `hover`, `check`, `uncheck`, and the visual target of `upload`). Each reach follows a quadratic arc with minimum-jerk speed, takes Fitts-law time (about 0.26 seconds for a short hop up to 1.1 seconds for a long reach), overshoots slightly and settles on reaches over 280 pixels, and lands within a few pixels of the element center. The arrow, hand, or text cursor follows the element under it, including inside same-origin iframes, and lands with the target's own cursor, read in the target's frame, so a button inside a cross-origin iframe also shows the hand. At rest the shape keeps following the page, as when a dialog closes under it. A ripple marks each click, the cursor fades after `idleHideMs` (3000) unless `idleHide` is false, and after every page load, on any origin, the adapter puts it back where it was. Paths come from a generator seeded by the steps, so the same page layout gives the same paths on every render. The cursor images are decoded in Node and drawn on canvases from pixel data, so a page's content security policy cannot block them and stays in force during recording. The cursor leaves no trace in the page's storage. testreel builds its stage zoom from its own cursor events, so with the human cursor the adapter performs `zoom` steps and the `zoom` option of `click` and `clickResponse` itself, with Chromium's pinch zoom (`Input.synthesizePinchGesture` over the DevTools protocol). Pinch zoom magnifies the visible area without changing layout: the browser renders the zoomed view sharply, the target stays where it is on screen as under a two-finger pinch, and fixed headers, dialogs, and toasts move with the content like a camera zoom instead of jumping. The gesture speed is set from the step's `duration`, and the step lasts that long. Pointer actions keep working while zoomed, because Playwright boxes and mouse events share one coordinate space under pinch zoom; `check` and `uncheck` click without Playwright's hit test, which misreads a zoomed view. A click zoom returns to the full view before the next step, as testreel's does.
 
 `"linear"` keeps testreel's cursor, which draws straight constant-speed lines. testreel builds one nested FFmpeg expression level per cursor move, and FFmpeg's parser stops near 50 levels, after which post-processing fails and testreel keeps the raw capture without cursor, chrome, or background. The adapter therefore refuses more than 48 cursor moves in linear mode, and `compile-video.mjs` refuses any capture whose post-processing failed.
@@ -416,6 +432,7 @@ Kokoro is the primary narration engine and Piper the second. TinyTTS is an expli
 | | `kokoro` (default) | `piper` | `tiny-tts` fallback |
 |---|---|---|---|
 | Setup | Isolated Python venv plus pinned model files (354 MB at full precision) | Isolated Python venv plus one cached voice model | Pure npm |
+| Word timings | Yes: captions come from the narration | No: align to speech | No: align to speech |
 | Batch behavior | One worker process, model loaded once per batch | Local CLI synthesis per clip | One in-process model |
 | Quality | Most natural prosody of the three | Clear, more synthetic | Basic |
 | Languages | American and British English; voices for other languages depend on espeak-ng phonemization, so review them before use | 30+ | English |
@@ -423,6 +440,8 @@ Kokoro is the primary narration engine and Piper the second. TinyTTS is an expli
 | Best use | Client narration | Projects that established a Piper voice, or hosts where Kokoro cannot run | Emergency fallback and minimal setup |
 
 For a different voice, gender, accent, or language, adjust `narrationConfig` and run the short voice selector. Review the selected model or voice card before client distribution.
+
+For narration in the user's own voice, `engine: "clone"` speaks with a voice profile created from a reference recording and a verified consent recording. Each cloning engine installs into its own environment on first use; read [references/voice-cloning.md](references/voice-cloning.md) for the engines, their licenses, and the checks on every clip.
 
 ## Notes & caveats
 

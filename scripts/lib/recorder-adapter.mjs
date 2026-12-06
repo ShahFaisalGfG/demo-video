@@ -4,8 +4,10 @@ import { chromium } from 'playwright';
 import { hideCursor, recordPage, showCursor } from 'testreel';
 import { HumanCursor, POINTER_ACTIONS, boxCenter, cursorSettings } from './human-cursor.mjs';
 import { watchTestreelFailures } from './testreel-failures.mjs';
+import { applyRecordingPreset } from './presets.mjs';
+import { capturePathFor, renderStage, sharpCaptureBlocker, stageLayout, startCapture } from './sharp-capture.mjs';
 
-const RECORDING_FILES = new Set(['.webm', '.mp4', '.gif', '.png', '.json']);
+const RECORDING_FILES = new Set(['.webm', '.mp4', '.mkv', '.gif', '.png', '.json']);
 // testreel nests one FFmpeg expression level per cursor move; past this count its post-processing fails.
 const LINEAR_MOVE_LIMIT = 48;
 
@@ -108,6 +110,11 @@ async function setupStep(page, step) {
     case 'keyboard': await page.keyboard.press(step.key); break;
     default: throw new Error(`Unsupported setup action ${step.action}.`);
   }
+}
+
+/** Whether any step zooms, both branches of every condition included. */
+function zooms(steps = []) {
+  return steps.some((step) => step.action === 'zoom' || (step.zoom ?? 1) > 1 || zooms(step.then) || zooms(step.else));
 }
 
 /** Count the cursor moves testreel would composite, both branches of every condition included. */
@@ -217,9 +224,9 @@ async function executeStep(recorder, step, cursor) {
 }
 
 export async function recordDefinition(definitionPath, options = {}) {
-  const definition = typeof definitionPath === 'string'
+  const definition = applyRecordingPreset(typeof definitionPath === 'string'
     ? JSON.parse(fs.readFileSync(definitionPath, 'utf8'))
-    : structuredClone(definitionPath);
+    : structuredClone(definitionPath));
   const outputDir = options.outputDir ?? './testreel-output';
   fs.mkdirSync(outputDir, { recursive: true });
   if (options.clean) cleanOutput(outputDir);
@@ -227,6 +234,18 @@ export async function recordDefinition(definitionPath, options = {}) {
   if (cursorMode.enabled && !cursorMode.human && cursorMoves(definition.steps) > LINEAR_MOVE_LIMIT) {
     throw new Error(`cursor.motion "linear" supports at most ${LINEAR_MOVE_LIMIT} cursor moves per recording; `
       + 'testreel drops the cursor, chrome, and background beyond that. Use the default "human" motion or split the recording.');
+  }
+  if (definition.zoom === false && zooms(definition.steps)) {
+    throw new Error('This definition sets "zoom": false (App Store previews show the app at its own scale); remove its zoom steps.');
+  }
+  const sharpBlocker = sharpCaptureBlocker(definition, cursorMode);
+  if (sharpBlocker && definition.quality?.capture === 'sharp') {
+    throw new Error(`quality.capture "sharp" is not available here: ${sharpBlocker}.`);
+  }
+  const sharp = !sharpBlocker;
+  const layout = sharp ? stageLayout(definition) : null;
+  if (!sharp && definition.quality?.capture !== 'standard') {
+    console.log(`[recorder] standard capture: ${sharpBlocker}.`);
   }
   const browser = await chromium.launch({ headless: options.headless ?? true });
   const stateCandidate = definition.storageState ? path.resolve(resolveVars(definition.storageState)) : undefined;
@@ -259,13 +278,16 @@ export async function recordDefinition(definitionPath, options = {}) {
     }
 
     const viewport = definition.viewport ?? { width: 1280, height: 720 };
+    const name = path.basename(typeof definitionPath === 'string' ? definitionPath : 'recording', '.json');
+    // Sharp capture renders the same CSS layout at the scale that fills the stage, so text is drawn at output size.
     const context = await browser.newContext({
       viewport,
       colorScheme: definition.colorScheme ?? 'light',
       storageState: state,
       extraHTTPHeaders: definition.headers,
-      recordVideo: { dir: outputDir, size: viewport },
+      ...(sharp ? { deviceScaleFactor: layout.scale } : { recordVideo: { dir: outputDir, size: viewport } }),
     });
+    const stagePng = sharp ? await renderStage(browser, layout, path.join(outputDir, `${name}-stage.png`)) : null;
     if (cursorMode.human) await HumanCursor.install(context, cursorMode.options);
     if (!definition.setup && definition.cookies?.length) await context.addCookies(definition.cookies);
     const videoStartedAt = Date.now();
@@ -286,19 +308,34 @@ export async function recordDefinition(definitionPath, options = {}) {
         state: 'visible', timeout: 10_000,
       });
     }
+    // testreel's recorder runs the actions; with sharp capture it gets a stand-in video and draws nothing itself.
+    const capturePath = sharp ? capturePathFor(outputDir, name) : null;
+    if (sharp) page.video = () => ({ saveAs: async () => {}, delete: async () => {}, path: async () => capturePath });
     const recorder = await recordPage(page, {
       outputDir,
-      name: path.basename(typeof definitionPath === 'string' ? definitionPath : 'recording', '.json'),
+      name,
       cursor: cursorMode.human ? false : definition.cursor,
-      chrome: definition.chrome,
-      background: definition.background,
-      speed: definition.speed,
-      outputFormat: definition.outputFormat ?? 'mp4',
+      chrome: sharp ? undefined : definition.chrome,
+      background: sharp ? undefined : definition.background,
+      speed: sharp ? undefined : definition.speed,
+      outputFormat: sharp ? 'webm' : definition.outputFormat ?? 'mp4',
       keepIntermediates: definition.keepIntermediates,
       videoStartedAt,
     });
-    for (const step of definition.steps ?? []) await executeStep(recorder, step, cursor);
-    if (cursor?.zoomOutPending) await cursor.zoom(null, 1);
+    const capture = sharp ? await startCapture(context, page, layout, stagePng, capturePath) : null;
+    try {
+      for (const step of definition.steps ?? []) await executeStep(recorder, step, cursor);
+      if (cursor?.zoomOutPending) await cursor.zoom(null, 1);
+    } catch (error) {
+      // A failed step ends the take; the encoder is stopped so no capture process outlives it.
+      await capture?.stop().catch(() => {});
+      throw error;
+    }
+    if (capture) {
+      const { frames } = await capture.stop();
+      console.log(`[recorder] sharp capture: ${frames} frames at ${layout.output.width}x${layout.output.height} `
+        + `(page drawn at ${layout.scale.toFixed(3)}x).`);
+    }
     const watch = watchTestreelFailures();
     let result;
     try {
@@ -309,7 +346,8 @@ export async function recordDefinition(definitionPath, options = {}) {
     if (watch.failures.length) {
       throw new Error(`testreel ${watch.failures.join('; ')}. The capture lacks its cursor, frame, or speed treatment.`);
     }
-    return result;
+    if (sharp) fs.rmSync(stagePng, { force: true });
+    return sharp ? { ...result, video: capturePath } : result;
   } finally {
     await browser.close();
   }

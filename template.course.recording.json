@@ -1,0 +1,86 @@
+{
+  "preset": "course-lesson",
+  "url": "${DEMO_BASE_URL}",
+  "cursor": {
+    "style": "pointer",
+    "size": 40,
+    "motion": "human"
+  },
+  "chrome": {
+    "url": "REPLACE_WITH_LESSON_TITLE"
+  },
+  "narrationConfig": {
+    "engine": "kokoro",
+    "kokoroVoice": "am_michael",
+    "fallbackEngine": null,
+    "strictNarration": true,
+    "speed": 0.95,
+    "pronunciations": {
+      "PRODUCT_NAME": "Product Name"
+    }
+  },
+  "quality": {
+    "encoder": "libx264",
+    "requireEvidence": true
+  },
+  "evidence": [
+    {
+      "name": "lesson-result",
+      "selector": "REPLACE_WITH_RESULT_SELECTOR",
+      "state": "visible"
+    }
+  ],
+  "steps": [
+    {
+      "action": "wait",
+      "ms": 500,
+      "chapter": "Goal",
+      "narration": "In this lesson, you will learn how to REPLACE_WITH_OUTCOME."
+    },
+    {
+      "action": "click",
+      "selector": "REPLACE_WITH_FIRST_SELECTOR",
+      "chapter": "REPLACE_WITH_FIRST_TASK",
+      "narration": "Start by opening REPLACE_WITH_SECTION.",
+      "framingSelectors": [
+        {
+          "selector": "REPLACE_WITH_SECTION_SELECTOR",
+          "minVisibleRatio": 0.85
+        }
+      ]
+    },
+    {
+      "action": "zoom",
+      "selector": "REPLACE_WITH_SECTION_SELECTOR",
+      "scale": 1.4,
+      "duration": 700
+    },
+    {
+      "action": "wait",
+      "ms": 1200,
+      "narration": "Notice REPLACE_WITH_DETAIL before you continue."
+    },
+    {
+      "action": "zoom",
+      "scale": 1,
+      "duration": 700
+    },
+    {
+      "action": "click",
+      "selector": "REPLACE_WITH_SECOND_SELECTOR",
+      "chapter": "REPLACE_WITH_SECOND_TASK",
+      "narration": "Next, REPLACE_WITH_SECOND_ACTION."
+    },
+    {
+      "action": "assert",
+      "selector": "REPLACE_WITH_RESULT_SELECTOR",
+      "kind": "visible"
+    },
+    {
+      "action": "wait",
+      "ms": 1500,
+      "chapter": "Recap",
+      "narration": "You have now REPLACE_WITH_OUTCOME. In the next lesson, REPLACE_WITH_NEXT_STEP."
+    }
+  ]
+}

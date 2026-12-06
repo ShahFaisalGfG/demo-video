@@ -4,12 +4,16 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import ffmpeg from 'ffmpeg-static';
 import ffprobe from 'ffprobe-static';
 import { parseSrt, formatSrt, formatAss } from './lib/captions.mjs';
 import { editTimeline, retimeCues } from './lib/edit-timeline.mjs';
+import { mp4Layout } from './lib/mp4-boxes.mjs';
+import { applyRecordingPreset } from './lib/presets.mjs';
+import { stageLayout } from './lib/sharp-capture.mjs';
+import { alignWords, groupCaptions, readChapters, readWords, writeChapters, writeWords } from './lib/word-timings.mjs';
 import { cachedNarration } from './lib/narration-cache.mjs';
 import { synthesize, disposeSynthesizer } from './lib/synthesize.mjs';
 import { systemPython } from './lib/python-venv.mjs';
@@ -275,6 +279,74 @@ try {
   assert.throws(() => runScript('compact-silence.mjs', source, captions, path.join(root, 'fractional.mp4'),
     path.join(root, 'fractional.srt'), '--silence-speed', '2.5'), /whole number/);
 
+  // Word timings travel beside the captions through compaction and into creator delivery.
+  const timedWords = [['Open', 0.4, 0.7], ['the', 0.75, 0.9], ['workspace.', 0.95, 1.6], ['Choose', 4, 4.3], ['a', 4.35, 4.4],
+    ['contact.', 4.45, 4.9], ['Review', 5, 5.2], ['the', 5.22, 5.3], ['result.', 5.32, 5.6]]
+    .map(([text, start, end]) => ({ text, start, end }));
+  writeWords(captions, timedWords);
+  writeChapters(captions, [{ start: 0.4, title: 'Open' }, { start: 4, title: 'Choose' }]);
+  runScript('compact-silence.mjs', source, captions, path.join(root, 'compact-words.mp4'), path.join(root, 'compact-words.srt'),
+    '--silence-speed', '3', '--minimum-gap-ms', '500', '--encoder', 'libx264');
+  const compactWords = readWords(path.join(root, 'compact-words.srt'));
+  assert.deepEqual(readChapters(path.join(root, 'compact-words.srt')).map((chapter) => chapter.start), [0.4, 2.4],
+    'chapters follow silence compaction');
+  assert.equal(compactWords.length, timedWords.length);
+  assert.equal(compactWords[3].start, 2.4);
+  assert.deepEqual(alignWords('Visit google.com today.', [{ text: 'Visit', start: 0, end: 0.3 }, { text: 'google', start: 0.4, end: 0.7 },
+    { text: 'dot', start: 0.75, end: 0.9 }, { text: 'com', start: 0.95, end: 1.2 }, { text: 'today.', start: 1.3, end: 1.7 }])
+    .map((word) => [word.text, word.start, word.end]), [['Visit', 0, 0.3], ['google.com', 0.4, 1.2], ['today.', 1.3, 1.7]]);
+  const grouped = groupCaptions(timedWords, { maxWords: 4, maxLineChars: 20 });
+  assert.ok(grouped.every((cue, index) => !index || cue.start >= grouped[index - 1].end));
+  assert.equal(grouped.map((cue) => cue.words.length).reduce((sum, count) => sum + count, 0), timedWords.length);
+
+  const music = path.join(root, 'music.wav');
+  execFileSync(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=220:sample_rate=48000', '-t', '30', music]);
+  fs.writeFileSync(spec, JSON.stringify({ preset: 'square-social', source: 'source.mp4', captions: 'captions.srt',
+    outputPrefix: 'creator', format: '1:1', music: { file: 'music.wav', license: 'test tone' },
+    intro: { title: 'Intro card', seconds: 1 }, outro: { title: 'Thanks', seconds: 1 },
+    chapters: [{ start: 0, title: 'Start' }, { start: 3, title: 'Middle' }, { start: 6, title: 'End' }],
+    thumbnail: { title: 'Release test' } }));
+  runScript('deliver-video.mjs', spec);
+  const creator = path.join(root, 'creator_subtitled.mp4');
+  const probe = JSON.parse(execFileSync(ffprobe.path, ['-v', 'error', '-show_streams', '-show_chapters', '-of', 'json', creator],
+    { encoding: 'utf8' }));
+  const creatorVideo = probe.streams.find((stream) => stream.codec_type === 'video');
+  const creatorAudio = probe.streams.find((stream) => stream.codec_type === 'audio');
+  assert.deepEqual([creatorVideo.width, creatorVideo.height, creatorAudio.channels, creatorAudio.sample_rate], [1080, 1080, 2, '48000']);
+  assert.ok(Math.abs(duration(creator) - 10) < 0.2, 'cards add their seconds');
+  assert.deepEqual(probe.chapters.map((chapter) => chapter.tags.title), ['Start', 'Middle', 'End']);
+  assert.match(fs.readFileSync(path.join(root, 'creator.ass'), 'utf8'), /\\c&H47E0FD&/);
+  assert.equal(readWords(path.join(root, 'creator.srt'))[0].start, 1.4, 'word timings shift by the intro card');
+  assert.equal(fs.readFileSync(path.join(root, 'creator.chapters.txt'), 'utf8').split('\n')[0], '00:00 Start', 'a first chapter inside the intro moves to 00:00');
+  assert.ok(mp4Layout(creator).faststart);
+  const meter = spawnSync(ffmpeg, ['-hide_banner', '-nostats', '-i', creator, '-af', 'ebur128', '-f', 'null', '-'], { encoding: 'utf8' });
+  const integrated = Number(/I:\s+(-?[\d.]+) LUFS\s+Threshold/.exec(meter.stderr.slice(meter.stderr.lastIndexOf('Summary')))?.[1]);
+  assert.ok(Math.abs(integrated + 14) <= 1.5, `creator delivery plays near -14 LUFS, measured ${integrated}`);
+  assert.ok(fs.existsSync(path.join(root, 'creator.thumbnail.jpg')));
+
+  // A silent soundtrack has no loudness to measure: delivery skips the target and reports it.
+  const quiet = path.join(root, 'quiet.mp4');
+  execFileSync(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=30', '-f', 'lavfi', '-i',
+    'anullsrc=r=48000:cl=mono', '-t', '3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', quiet]);
+  fs.writeFileSync(spec, JSON.stringify({ source: 'quiet.mp4', outputPrefix: 'quiet-out', loudness: 'youtube' }));
+  runScript('deliver-video.mjs', spec);
+  assert.match(fs.readFileSync(path.join(root, 'quiet-out.delivery.json'), 'utf8'), /soundtrack is silent/);
+
+  // Merging parts keeps the first part's cloned-voice label, which delivery carries into every export.
+  const labelled = path.join(root, 'labelled.mp4');
+  execFileSync(ffmpeg, ['-v', 'error', '-i', source, '-c', 'copy', '-metadata', 'comment=Narration: synthetic voice test', labelled]);
+  runScript('merge-videos.mjs', path.join(root, 'merged.mp4'), labelled, labelled);
+  const mergedComment = JSON.parse(execFileSync(ffprobe.path, ['-v', 'error', '-show_entries', 'format_tags=comment', '-of', 'json',
+    path.join(root, 'merged.mp4')], { encoding: 'utf8' })).format.tags?.comment;
+  assert.equal(mergedComment, 'Narration: synthetic voice test');
+
+  const filled = applyRecordingPreset({ preset: 'short-vertical', viewport: { width: 1000, height: 900 } });
+  assert.deepEqual([filled.viewport.width, filled.outputSize.height, filled.background.padding], [1000, 1920, 36]);
+  assert.throws(() => applyRecordingPreset({ preset: 'unknown' }), /Unknown preset/);
+  const vertical = stageLayout(applyRecordingPreset({ preset: 'short-vertical', stage: { headline: 'Title' } }));
+  assert.ok(vertical.content.y > 1920 * 0.17 && vertical.content.y + vertical.content.height < 1920 * 0.74,
+    'the window stays between the headline band and the caption band');
+
   const flashed = path.join(root, 'flashed.mp4');
   execFileSync(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=0xE8E8F0:s=320x180:r=30:d=4', '-f', 'lavfi',
     '-i', 'sine=frequency=300:sample_rate=48000:d=4', '-vf', "drawbox=w=iw:h=ih:c=black:t=fill:enable='eq(n,45)'",
@@ -336,7 +408,16 @@ try {
   runScript('compile-video.mjs', definition, '--reuse-video', silent);
   assert.ok(fs.existsSync(path.join(root, 'demo', 'output', 'offline.mp4')));
   runScript('generate-subtitles.mjs', offlineCaptions, definition);
-  assert.match(fs.readFileSync(offlineCaptions, 'utf8'), /Open google\.com\. API stands for application programming interface\./);
+  assert.match(fs.readFileSync(offlineCaptions, 'utf8'), /Open google\.com\. API stands for\s+application programming interface\./);
+  const offlineWords = path.join(root, 'offline.words.json');
+  if (engine === 'kokoro') {
+    // Kokoro times every word, so captions come from those timings and the written domain is one timed word.
+    const { words } = JSON.parse(fs.readFileSync(offlineWords, 'utf8'));
+    assert.deepEqual(words.map((word) => word.text).slice(0, 3), ['Open', 'google.com.', 'API']);
+    assert.ok(words.every((word, index) => word.end >= word.start && (!index || word.start >= words[index - 1].start)));
+  } else {
+    assert.ok(!fs.existsSync(offlineWords), 'Engines without word timings leave alignment to align-subtitles.mjs.');
+  }
   settings.steps[0].narration = 'Choose a contact.';
   fs.writeFileSync(definition, JSON.stringify(settings));
   assert.throws(() => runScript('compile-video.mjs', definition, '--reuse-video', silent), /stale/);
@@ -348,7 +429,8 @@ try {
   fs.writeFileSync(definition, JSON.stringify(settings));
   assert.throws(() => runScript('generate-narration.mjs', definition), /spokenNarration needs/);
   console.log(`[release-test] passed with ${engine}: paired delivery, ASS, cuts, speed, stream copy, audio replacement, `
-    + 'whole-number silence compaction, flash detection, desktop paths, signed update checks, skill updates, '
+    + 'whole-number silence compaction, word timings, creator delivery (presets, caption styles, cards, music, chapters, '
+    + 'loudness, reframing, thumbnails), stage layout, flash detection, desktop paths, signed update checks, skill updates, '
     + 'narration cache, engine fallback rules, offline reuse, spoken narration rules, and stale audio rejection.');
 } finally {
   await disposeSynthesizer();

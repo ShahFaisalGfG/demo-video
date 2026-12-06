@@ -1,5 +1,7 @@
 // Kokoro v1.0 runtime: an isolated venv with kokoro-onnx, plus model files
-// downloaded once from the kokoro-onnx model release. Each download is checked
+// downloaded once from the kokoro-onnx model-files-v1.1 release. That release
+// exports the same v1.0 English model with a duration output, so every clip
+// reports when each word is spoken. Each download is checked
 // against a pinned SHA-256 digest before it takes its final name; a file
 // already in place with the expected size is used as is (placed by an earlier
 // verified download, or by hand on an offline host).
@@ -14,21 +16,23 @@ import { downloadVerified } from './download.mjs';
 import { demoVideoHome } from './npm-env.mjs';
 import { ensureVenv } from './python-venv.mjs';
 
-const RELEASE = 'https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0';
+const RELEASE = 'https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1';
 export const KOKORO_MODELS = {
-  fp32: { file: 'kokoro-v1.0.onnx', bytes: 325532387,
-    sha256: '7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5' },
-  fp16: { file: 'kokoro-v1.0.fp16.onnx', bytes: 177464787,
-    sha256: 'c1610a859f3bdea01107e73e50100685af38fff88f5cd8e5c56df109ec880204' },
-  int8: { file: 'kokoro-v1.0.int8.onnx', bytes: 92361271,
-    sha256: '6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb' },
+  fp32: { file: 'kokoro-v1.0.onnx', bytes: 325505369,
+    sha256: 'beb0d1848dee9a49da392cc3df26958d46cfa35d321edf434f52949153f0df3a' },
+  fp16: { file: 'kokoro-v1.0.fp16.onnx', bytes: 163527961,
+    sha256: 'f3a290d384fbb27966d462905c71a46cef9e5fd00516b40df32a0b4afe77ac96' },
+  int8: { file: 'kokoro-v1.0.int8.onnx', bytes: 114119327,
+    sha256: 'ae315a79b623f244700e4afb9246c46a26066782e049ba174bf3ba433970ee9c' },
 };
 const VOICES = { file: 'voices-v1.0.bin', bytes: 28214398,
   sha256: 'bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d' };
 const LANGUAGES = { a: 'en-us', b: 'en-gb', e: 'es', f: 'fr-fr', h: 'hi', i: 'it', p: 'pt-br', j: 'ja', z: 'cmn' };
-const SPEC = {
+export const KOKORO_SPEC = {
   imports: ['kokoro_onnx', 'soundfile'],
-  packages: ['kokoro-onnx>=0.4,<1', 'soundfile>=0.12,<1'],
+  packages: ['kokoro-onnx>=0.6.1,<1', 'soundfile>=0.12,<1'],
+  // Word timings need create_timed, added in kokoro-onnx 0.6.0; an older install is upgraded in place.
+  check: "assert hasattr(kokoro_onnx.Kokoro, 'create_timed')",
   purpose: 'Kokoro narration',
 };
 
@@ -87,7 +91,7 @@ function explicitIdentity(file) {
  * `kokoroModel` and `kokoroVoices` select local files instead of the pinned downloads.
  */
 export async function ensureKokoroEnv(cfg = {}) {
-  const python = ensureVenv(kokoroVenvDir(), SPEC);
+  const python = ensureVenv(kokoroVenvDir(), KOKORO_SPEC);
   const asset = kokoroModelAsset(cfg);
   const key = JSON.stringify([cfg.kokoroModel, cfg.kokoroVoices, asset.file]);
   if (prepared.has(key)) return prepared.get(key);

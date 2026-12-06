@@ -1,4 +1,5 @@
 import argparse
+import json
 import re
 from pathlib import Path
 
@@ -219,6 +220,15 @@ def main() -> None:
             f"{index}\n{format_time(cue_words[0]['start'])} --> {format_time(cue_words[-1]['end'])}\n{text}"
         )
     Path(args.output).write_text("\n\n".join(blocks) + "\n", encoding="utf-8")
+    # Word times beside the captions, as generate-subtitles.mjs writes them, for word-highlight captions.
+    words_path = Path(re.sub(r"\.(srt|vtt|ass)$", "", args.output, flags=re.I) + ".words.json")
+    timed = [{"text": item["word"], "start": round(item["start"], 3), "end": round(item["end"], 3)} for item in words]
+    words_path.write_text(json.dumps({"version": 1, "words": timed}, indent=1) + "\n", encoding="utf-8")
+    # Alignment keeps the timeline, so the approved captions' chapters carry over to the aligned file.
+    if args.source_srt:
+        source_chapters = Path(re.sub(r"\.(srt|vtt|ass)$", "", args.source_srt, flags=re.I) + ".chapters.json")
+        if source_chapters.exists():
+            Path(re.sub(r"\.(srt|vtt|ass)$", "", args.output, flags=re.I) + ".chapters.json").write_bytes(source_chapters.read_bytes())
     print(f"aligned {len(words)} words into {len(cues)} closed-caption cues")
 
 

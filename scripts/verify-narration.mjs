@@ -51,7 +51,8 @@ function loadClips(definitionPath, projectCache) {
     throw new Error(`Narration for ${definitionPath} is stale. Run generate-narration.mjs again.`);
   }
   return manifest.filter((entry) => entry.narrated)
-    .map((entry, index) => ({ name: `${name}#${index}`, audio: entry.audioPath, text: entry.text, spoken: entry.spokenText }));
+    .map((entry, index) => ({ name: `${name}#${index}`, audio: entry.audioPath, text: entry.text, spoken: entry.spokenText,
+      clone: entry.clone }));
 }
 
 function runPython(python, script, input, output, env) {
@@ -86,8 +87,15 @@ function verify(options) {
       data: { lang: kokoroLanguage(configs[0]), lines: clips.map(({ name, spoken }) => ({ name, spoken })) },
     }, path.join(work, 'phonemes.json'));
   } else report.phonemes = 'unavailable: the Kokoro environment is not installed';
+  // Cloned clips also carry the synthesis checks: a voice that drifted from the profile or a take that ran on fails too.
+  report.voice = clips.filter((clip) => clip.clone).map(({ name, text, clone }) => ({ name, text, ...clone }));
+  const driftedClips = report.voice.filter((clip) => clip.belowFloor || clip.ranOn);
+  for (const clip of driftedClips) {
+    console.log(`VOICE ${clip.name}: ${clip.ranOn ? 'runs long' : `similarity ${clip.similarity} is under the profile floor`}; `
+      + 'resynthesize it (cacheNarration: false) or reword the line.');
+  }
   const failedClips = report.clips.filter((clip) => clip.differences.length);
-  report.passed = !failedClips.length && report.soundtrack?.passed !== false;
+  report.passed = !failedClips.length && !driftedClips.length && report.soundtrack?.passed !== false;
   const reportPath = path.resolve(options.report ?? path.join(work, 'narration-verification.json'));
   fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
   console.log(`[verify-narration] ${report.clips.length - failedClips.length} of ${report.clips.length} clip(s) match`

@@ -29,6 +29,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { browsersDir, demoVideoHome, projectCacheDir } from './lib/npm-env.mjs';
+import { applyRecordingPreset } from './lib/presets.mjs';
 
 process.env.PLAYWRIGHT_BROWSERS_PATH = process.env.PLAYWRIGHT_BROWSERS_PATH ?? browsersDir(demoVideoHome());
 const { chromium } = await import('playwright');
@@ -45,7 +46,8 @@ function resolveVars(value) {
   return value.replace(/\$\{?([A-Z0-9_]+)\}?/g, (_, v) => process.env[v] ?? '');
 }
 
-const def = JSON.parse(fs.readFileSync(inputPath, 'utf-8'));
+// A preset fills the fields the definition leaves out, so every later step sees the same viewport and stage.
+const def = applyRecordingPreset(JSON.parse(fs.readFileSync(inputPath, 'utf-8')));
 const name = inputPath.split(/[\\/]/).pop().replace(/\.recording\.json$/, '');
 await ensureAuthState(def);
 

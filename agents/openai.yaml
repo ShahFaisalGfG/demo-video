@@ -1,6 +1,6 @@
 interface:
   display_name: "Demo Video Studio"
   short_description: "Narrated tutorials, demos, Shorts, and course lessons from any web or desktop app"
-  default_prompt: "Use $demo-video to create a narrated tutorial with a smooth cursor, focus zooms, verified narration, and captions, in the format the platform needs: a 16:9 YouTube video, a 9:16 short, a 1:1 feed post, or a course lesson."
+  default_prompt: "Use $demo-video-studio to create a narrated tutorial with a smooth cursor, focus zooms, verified narration, and captions, in the format the platform needs: a 16:9 YouTube video, a 9:16 short, a 1:1 feed post, or a course lesson."
 policy:
   allow_implicit_invocation: true

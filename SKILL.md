@@ -1,5 +1,5 @@
 ---
-name: demo-video
+name: demo-video-studio
 description: "Create narrated screen tutorials, product demos, how-to guides, and course lessons from a website or desktop app, for YouTube, Shorts, TikTok, Reels, LinkedIn, docs, and training. Records the workflow with a smooth cursor and focus zooms, narrates it with local voices (Kokoro or Piper, or your own cloned voice), checks every word with speech recognition, and exports 16:9, 9:16, and 1:1 videos with captions (word-highlight captions included), chapters, intro and outro cards, thumbnails, and music under the voice. Also revises existing videos fast."
 ---
 

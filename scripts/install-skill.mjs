@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BACKUP_PREFIX, backupFolder, listBackups, skillHostRoots } from './lib/skill-hosts.mjs';
+import { LEGACY_SKILL_ID, SKILL_ID, backupFolder, listBackups, skillHostRoots } from './lib/skill-hosts.mjs';
 
 const skillRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const hostIndex = process.argv.indexOf('--host');
@@ -46,10 +46,27 @@ function moveLeftoverBackups(skillsFolder, backups) {
   }
 }
 
-/** Install into skillsFolder/demo-video; with --force, the replaced copy moves to the backup folder. */
+/** A timestamped backup path in `backups` for a copy installed under `id`. */
+function backupPath(backups, id) {
+  return path.join(backups, `${id}.backup-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+}
+
+/**
+ * Move a copy installed under the skill's former name out of the skill folder, where hosts would load it as a
+ * second skill. Releases up to 1.7.0 installed demo-video; their updater runs this script, so it migrates them.
+ */
+function moveLegacyCopy(folder, backups) {
+  const legacy = path.join(folder, LEGACY_SKILL_ID);
+  if (!fs.existsSync(legacy) || legacy === skillRoot) return;
+  const backup = backupPath(backups, LEGACY_SKILL_ID);
+  moveFolder(legacy, backup);
+  console.log(`[install] ${LEGACY_SKILL_ID} is now ${SKILL_ID}; moved the earlier copy ${legacy} to ${backup}`);
+}
+
+/** Install into skillsFolder/demo-video-studio; with --force, the replaced copy moves to the backup folder. */
 function copySkill(skillsFolder) {
   const folder = path.resolve(skillsFolder);
-  const target = path.join(folder, 'demo-video');
+  const target = path.join(folder, SKILL_ID);
   const backups = backupFolder(folder);
   moveLeftoverBackups(folder, backups);
   if (target === skillRoot) {
@@ -58,15 +75,16 @@ function copySkill(skillsFolder) {
   }
   if (fs.existsSync(target)) {
     if (!force) throw new Error(`${target} exists. Re-run with --force to replace it.`);
-    const backup = path.join(backups, `${BACKUP_PREFIX}${new Date().toISOString().replace(/[:.]/g, '-')}`);
+    const backup = backupPath(backups, SKILL_ID);
     moveFolder(target, backup);
     console.log(`[install] preserved previous copy at ${backup}`);
   }
   fs.mkdirSync(folder, { recursive: true });
   fs.cpSync(skillRoot, target, {
     recursive: true,
-    filter: (source) => !['.git', 'dist', '__pycache__'].includes(path.basename(source)) && !source.endsWith('.partial'),
+    filter: (source) => !['.git', 'dist', '__pycache__', 'research'].includes(path.basename(source)) && !source.endsWith('.partial'),
   });
+  moveLegacyCopy(folder, backups);
   console.log(`[install] installed ${target}`);
 }
 

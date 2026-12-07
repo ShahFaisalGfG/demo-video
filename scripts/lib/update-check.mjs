@@ -1,8 +1,10 @@
 // Signed update checks for the installed skill.
 //
-// Every release publishes release-manifest.json with a detached signature, release-manifest.json.sig:
+// Every release publishes skill-manifest.json with a detached signature, skill-manifest.json.sig:
 // ECDSA P-256 over SHA-256 of the manifest's exact bytes, saved as base64 raw r||s by
 // scripts/sign_update.py. A manifest counts only when a key in UPDATE_PUBLIC_KEYS verifies it.
+// Releases also publish release-manifest.json for copies installed as demo-video before 1.7.1: it names
+// a demo-video archive of the same skill, whose installer moves those copies to demo-video-studio.
 //
 // bootstrap.mjs checks at most once a day and keeps the result in ~/.demo_video/update-check.json,
 // outside ~/.demo_video/scripts because bootstrap replaces that folder; doctor.mjs reports the saved
@@ -12,15 +14,18 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { demoVideoHome } from './npm-env.mjs';
+import { LEGACY_SKILL_ID, SKILL_ID } from './skill-hosts.mjs';
 
-export const RELEASES_URL = 'https://github.com/ShahFaisalGfG/demo-video/releases';
-const MANIFEST_NAME = 'release-manifest.json';
+export const RELEASES_URL = 'https://github.com/ShahFaisalGfG/demo-video-studio/releases';
+export const MANIFEST_NAME = 'skill-manifest.json';
+/** The manifest copies installed as demo-video (1.7.0 and earlier) read; it names the legacy archive. */
+export const LEGACY_MANIFEST_NAME = 'release-manifest.json';
 
 // The public half of each release signing key, exactly as `openssl ec -in key.pem -pubout` prints it.
 // The release workflow refuses to publish a manifest that none of these keys verifies. To replace a
 // key, publish a release signed with the current key that lists both, then sign with the new one.
 // While the list is empty, the check reports "update check not configured" and offers nothing.
-// The private half is kept in Doppler (project demo-video, config prd) and copied to the
+// The private half is kept in Doppler (project demo-video, its name before the rename, config prd) and copied to the
 // UPDATE_SIGNING_KEY Actions secret.
 export const UPDATE_PUBLIC_KEYS = [
   `-----BEGIN PUBLIC KEY-----
@@ -81,16 +86,17 @@ export function verifySignature(data, signature, publicKeys) {
 /**
  * Verify a release manifest's signature, then its fields; returns the parsed manifest.
  * `files` (the archive's file count) is informational: the SHA-256 already pins the archive.
+ * `id` is the skill name the manifest must describe; the release workflow also checks the legacy manifest.
  */
-export function verifiedManifest(data, signature, publicKeys) {
+export function verifiedManifest(data, signature, publicKeys, id = SKILL_ID) {
   if (!verifySignature(data, signature, publicKeys)) {
     throw new UpdateSignatureError('the release manifest does not carry a valid signature');
   }
   const manifest = JSON.parse(data.toString('utf8'));
   parseVersion(manifest.version);
-  if (manifest.name !== 'demo-video' || manifest.archive !== `demo-video_${manifest.version}_skill.zip`
-    || !/^[0-9a-f]{64}$/.test(manifest.sha256)) {
-    throw new Error('the release manifest does not describe a demo-video skill archive');
+  if (![SKILL_ID, LEGACY_SKILL_ID].includes(id) || manifest.name !== id
+    || manifest.archive !== `${id}_${manifest.version}_skill.zip` || !/^[0-9a-f]{64}$/.test(manifest.sha256)) {
+    throw new Error(`the release manifest does not describe a ${id} skill archive`);
   }
   return manifest;
 }

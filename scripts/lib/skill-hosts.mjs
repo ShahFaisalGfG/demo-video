@@ -8,8 +8,18 @@ import os from 'node:os';
 import path from 'node:path';
 import { demoVideoHome } from './npm-env.mjs';
 
-/** Name prefix of a backup; the rest of the name is an ISO timestamp, so names sort oldest first. */
-export const BACKUP_PREFIX = 'demo-video.backup-';
+/** The skill's folder and frontmatter name. Releases before 1.7.1 installed it as LEGACY_SKILL_ID. */
+export const SKILL_ID = 'demo-video-studio';
+export const LEGACY_SKILL_ID = 'demo-video';
+
+/** Name prefix of a backup; the rest of the name is an ISO timestamp. Older backups carry the legacy prefix. */
+export const BACKUP_PREFIX = `${SKILL_ID}.backup-`;
+const BACKUP_PREFIXES = [BACKUP_PREFIX, `${LEGACY_SKILL_ID}.backup-`];
+
+/** The timestamp part of a backup name, which orders backups of either prefix oldest first. */
+function backupTime(name) {
+  return name.slice(name.indexOf('.backup-') + '.backup-'.length);
+}
 
 /** Skill folder of each supported host, resolved from the current environment. */
 export function skillHostRoots() {
@@ -25,7 +35,7 @@ export function skillHostRoots() {
  * Folder that keeps the copies replaced in a skill folder: ~/.demo_video/backups/<host> for a host
  * skill folder, or backups/destination-<hash of the path> for any other. Hosts load every entry of
  * a skill folder that holds a SKILL.md, so a backup kept beside the installed copy would load as a
- * second demo-video skill.
+ * second copy of the skill.
  */
 export function backupFolder(skillsFolder) {
   const folder = path.resolve(skillsFolder);
@@ -34,10 +44,11 @@ export function backupFolder(skillsFolder) {
   return path.join(demoVideoHome(), 'backups', name);
 }
 
-/** Backup names in `folder`, oldest first; a missing folder holds none. */
+/** Backup names in `folder` under either prefix, oldest first; a missing folder holds none. */
 export function listBackups(folder) {
   try {
-    return fs.readdirSync(folder).filter((name) => name.startsWith(BACKUP_PREFIX)).sort();
+    return fs.readdirSync(folder).filter((name) => BACKUP_PREFIXES.some((prefix) => name.startsWith(prefix)))
+      .sort((left, right) => backupTime(left).localeCompare(backupTime(right)));
   } catch (error) {
     if (error.code === 'ENOENT') return [];
     throw error;

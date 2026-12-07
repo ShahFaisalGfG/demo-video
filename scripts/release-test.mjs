@@ -17,7 +17,7 @@ import { alignWords, groupCaptions, readChapters, readWords, writeChapters, writ
 import { cachedNarration } from './lib/narration-cache.mjs';
 import { synthesize, disposeSynthesizer } from './lib/synthesize.mjs';
 import { systemPython } from './lib/python-venv.mjs';
-import { checkForUpdate, compareVersions, verifySignature } from './lib/update-check.mjs';
+import { checkForUpdate, compareVersions, verifiedManifest, verifySignature } from './lib/update-check.mjs';
 import { updateSkill } from './update-skill.mjs';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-release-test-'));
@@ -70,18 +70,24 @@ async function testSignedUpdates(workspace) {
   for (const invalid of ['1.7', 'v1.7.0', '1.7.0-beta', '']) assert.throws(() => compareVersions(invalid, '1.7.0'), /X\.Y\.Z/);
 
   const updateRoot = path.join(workspace, 'update');
-  const stage = path.join(updateRoot, 'stage', 'demo-video');
+  const stage = path.join(updateRoot, 'stage', 'demo-video-studio');
   fs.cpSync(scripts, path.join(stage, 'scripts'), { recursive: true, filter: (source) => path.basename(source) !== '__pycache__' });
-  fs.writeFileSync(path.join(stage, 'SKILL.md'), '---\nname: demo-video\n---\n');
+  fs.writeFileSync(path.join(stage, 'SKILL.md'), '---\nname: demo-video-studio\n---\n');
   fs.writeFileSync(path.join(stage, 'VERSION'), '9.0.0\n');
   const releaseDir = path.join(updateRoot, 'release');
   execFileSync(systemPython('the update test'), ['-I', path.join(scripts, 'package-skill.py'), stage, releaseDir], { stdio: 'ignore' });
-  const manifestBytes = fs.readFileSync(path.join(releaseDir, 'release-manifest.json'));
+  const manifestBytes = fs.readFileSync(path.join(releaseDir, 'skill-manifest.json'));
   const manifest = JSON.parse(manifestBytes);
+  assert.deepEqual([manifest.name, manifest.archive], ['demo-video-studio', 'demo-video-studio_9.0.0_skill.zip']);
+  // Copies installed as demo-video read release-manifest.json, which names a demo-video archive of the same skill.
+  const legacyBytes = fs.readFileSync(path.join(releaseDir, 'release-manifest.json'));
+  const legacyManifest = verifiedManifest(legacyBytes, sign(legacyBytes), [signer.publicKey], 'demo-video');
+  assert.equal(legacyManifest.archive, 'demo-video_9.0.0_skill.zip');
+  assert.throws(() => verifiedManifest(legacyBytes, sign(legacyBytes), [signer.publicKey]), /demo-video-studio skill archive/);
   const assets = new Map();
   const publish = (data, signature = sign(data)) => {
-    assets.set('release-manifest.json', data);
-    assets.set('release-manifest.json.sig', Buffer.from(signature));
+    assets.set('skill-manifest.json', data);
+    assets.set('skill-manifest.json.sig', Buffer.from(signature));
   };
   assets.set(manifest.archive, fs.readFileSync(path.join(releaseDir, manifest.archive)));
   publish(manifestBytes);
@@ -150,7 +156,9 @@ async function testSignedUpdates(workspace) {
     assert.equal(served.length, requests, 'an unconfigured or disabled check makes no request');
 
     const claudeRoot = path.join(home, '.claude', 'skills');
+    // A copy installed as demo-video by 1.7.0 or earlier: the update installs demo-video-studio and moves it out.
     const outdated = path.join(claudeRoot, 'demo-video');
+    const renamed = path.join(claudeRoot, 'demo-video-studio');
     fs.mkdirSync(outdated, { recursive: true });
     fs.writeFileSync(path.join(outdated, 'VERSION'), '1.7.0\n');
     fs.writeFileSync(path.join(outdated, 'previous-only.txt'), 'previous copy');
@@ -158,10 +166,10 @@ async function testSignedUpdates(workspace) {
     const backupsRoot = path.join(home, '.demo_video', 'backups');
     fs.mkdirSync(path.join(claudeRoot, 'demo-video.backup-2020-01-01T00-00-00-000Z'));
     fs.mkdirSync(path.join(backupsRoot, 'claude', 'demo-video.backup-2021-01-01T00-00-00-000Z'), { recursive: true });
-    const current = path.join(home, '.agents', 'skills', 'demo-video');
+    const current = path.join(home, '.agents', 'skills', 'demo-video-studio');
     fs.mkdirSync(current, { recursive: true });
     fs.writeFileSync(path.join(current, 'VERSION'), '9.0.0\n');
-    const unversioned = path.join(home, '.codex', 'skills', 'demo-video');
+    const unversioned = path.join(home, '.codex', 'skills', 'demo-video-studio');
     fs.mkdirSync(unversioned, { recursive: true });
     const updateOptions = { releasesUrl, publicKeys: [signer.publicKey] };
 
@@ -175,13 +183,13 @@ async function testSignedUpdates(workspace) {
     publish(manifestBytes);
     const result = await updateSkill(updateOptions);
     assert.deepEqual(result.updated.map((copy) => copy.host), ['claude']);
-    assert.equal(fs.readFileSync(path.join(outdated, 'VERSION'), 'utf8').trim(), '9.0.0');
-    assert.ok(!fs.existsSync(path.join(outdated, 'previous-only.txt')));
-    assert.deepEqual(fs.readdirSync(claudeRoot), ['demo-video'], 'no backup stays where the host loads skills');
+    assert.equal(fs.readFileSync(path.join(renamed, 'VERSION'), 'utf8').trim(), '9.0.0');
+    assert.ok(!fs.existsSync(path.join(renamed, 'previous-only.txt')));
+    assert.deepEqual(fs.readdirSync(claudeRoot), ['demo-video-studio'], 'the legacy copy and its backups leave the skill folder');
     const backups = fs.readdirSync(path.join(backupsRoot, 'claude'));
     assert.equal(backups.length, 1, 'each host keeps only its newest backup');
     assert.ok(fs.existsSync(path.join(backupsRoot, 'claude', backups[0], 'previous-only.txt')));
-    assert.deepEqual(fs.readdirSync(path.dirname(current)), ['demo-video'], 'a current copy is left alone');
+    assert.deepEqual(fs.readdirSync(path.dirname(current)), ['demo-video-studio'], 'a current copy is left alone');
     assert.deepEqual(fs.readdirSync(unversioned), [], 'a folder without VERSION is not an installed copy');
     assert.ok(!fs.existsSync(path.join(home, '.cursor')), 'hosts without a copy get none');
     const saved = JSON.parse(fs.readFileSync(path.join(home, '.demo_video', 'update-check.json'), 'utf8'));
@@ -195,15 +203,15 @@ async function testSignedUpdates(workspace) {
     const install = (...args) => execFileSync(process.execPath, [path.join(stage, 'scripts', 'install-skill.mjs'), ...args],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 });
     const projectSkills = path.join(updateRoot, 'project', '.claude', 'skills');
-    const leftover = path.join(projectSkills, 'demo-video.backup-2020-01-01T00-00-00-000Z');
+    const leftover = path.join(projectSkills, 'demo-video-studio.backup-2020-01-01T00-00-00-000Z');
     fs.mkdirSync(leftover, { recursive: true });
-    fs.writeFileSync(path.join(leftover, 'SKILL.md'), '---\nname: demo-video\n---\n');
+    fs.writeFileSync(path.join(leftover, 'SKILL.md'), '---\nname: demo-video-studio\n---\n');
     install('--destination', projectSkills);
-    assert.deepEqual(fs.readdirSync(projectSkills), ['demo-video'], 'an install moves an earlier backup out');
+    assert.deepEqual(fs.readdirSync(projectSkills), ['demo-video-studio'], 'an install moves an earlier backup out');
     assert.throws(() => install('--destination', projectSkills), /--force/, 'an install keeps a copy without --force');
-    fs.writeFileSync(path.join(projectSkills, 'demo-video', 'previous-only.txt'), 'previous copy');
+    fs.writeFileSync(path.join(projectSkills, 'demo-video-studio', 'previous-only.txt'), 'previous copy');
     install('--destination', projectSkills, '--force');
-    assert.deepEqual(fs.readdirSync(projectSkills), ['demo-video'], 'a replaced copy leaves the skill folder');
+    assert.deepEqual(fs.readdirSync(projectSkills), ['demo-video-studio'], 'a replaced copy leaves the skill folder');
     const destinations = fs.readdirSync(backupsRoot).filter((name) => name.startsWith('destination-'));
     assert.equal(destinations.length, 1, 'another skill folder gets one backup folder');
     const destinationBackups = path.join(backupsRoot, destinations[0]);
@@ -213,6 +221,18 @@ async function testSignedUpdates(workspace) {
     assert.ok(fs.existsSync(path.join(destinationBackups, kept[1], 'previous-only.txt')), 'the replaced copy is kept');
     install('--destination', claudeRoot, '--force');
     assert.equal(fs.readdirSync(path.join(backupsRoot, 'claude')).length, 2, 'a host skill folder uses the host backup folder');
+
+    // A 1.7.0 updater downloads the legacy archive and runs the installer inside it, from a folder named demo-video.
+    const legacyRoot = path.join(updateRoot, 'legacy');
+    execFileSync(systemPython('the legacy archive check'), ['-I', '-m', 'zipfile', '-e',
+      path.join(releaseDir, legacyManifest.archive), legacyRoot], { stdio: 'ignore' });
+    const oldCopy = path.join(projectSkills, 'demo-video');
+    fs.mkdirSync(oldCopy);
+    fs.writeFileSync(path.join(oldCopy, 'VERSION'), '1.7.0\n');
+    execFileSync(process.execPath, [path.join(legacyRoot, 'demo-video', 'scripts', 'install-skill.mjs'), '--destination',
+      projectSkills, '--force'], { stdio: 'ignore', timeout: 120000 });
+    assert.deepEqual(fs.readdirSync(projectSkills), ['demo-video-studio'], 'the legacy installer migrates an old copy');
+    assert.equal(fs.readFileSync(path.join(projectSkills, 'demo-video-studio', 'VERSION'), 'utf8').trim(), '9.0.0');
   } finally {
     for (const [name, value] of Object.entries(savedEnv)) {
       if (value === undefined) delete process.env[name];

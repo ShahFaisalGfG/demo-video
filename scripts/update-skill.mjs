@@ -16,23 +16,30 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { downloadVerified } from './lib/download.mjs';
 import { systemPython } from './lib/python-venv.mjs';
-import { backupFolder, listBackups, skillHostRoots } from './lib/skill-hosts.mjs';
+import { LEGACY_SKILL_ID, SKILL_ID, backupFolder, listBackups, skillHostRoots } from './lib/skill-hosts.mjs';
 import {
   RELEASES_URL, UPDATE_PUBLIC_KEYS, compareVersions, fetchRelease, readSkillVersion, saveUpdateCheck,
 } from './lib/update-check.mjs';
 
 const DOWNLOAD_IDLE_MS = 60_000;
 
-/** Each host folder holding demo-video/VERSION, once per real folder. */
+/**
+ * Each host's installed copy, once per real folder: demo-video-studio, or demo-video from releases before 1.7.1,
+ * which the new installer moves to demo-video-studio. A legacy copy is found first, so a host that holds both is
+ * reinstalled and loses the leftover.
+ */
 function installedCopies() {
   const seen = new Set();
   return Object.entries(skillHostRoots()).flatMap(([host, root]) => {
-    const folder = path.join(root, 'demo-video');
-    if (!fs.existsSync(path.join(folder, 'VERSION'))) return [];
+    const folder = [LEGACY_SKILL_ID, SKILL_ID].map((id) => path.join(root, id))
+      .find((candidate) => fs.existsSync(path.join(candidate, 'VERSION')));
+    if (!folder) return [];
     const real = fs.realpathSync(folder);
     if (seen.has(real)) return [];
     seen.add(real);
-    return [{ host, root, folder, version: readSkillVersion(folder) }];
+    const legacy = path.basename(folder) === LEGACY_SKILL_ID;
+    // A legacy copy is replaced even at the same version, so it moves to the new name.
+    return [{ host, root, folder, legacy, version: legacy ? '0.0.0' : readSkillVersion(folder) }];
   });
 }
 
@@ -57,9 +64,9 @@ async function unpackRelease(manifest, releasesUrl, workDir) {
   fs.mkdirSync(unpacked);
   execFileSync(systemPython('unpacking the update'), ['-I', '-m', 'zipfile', '-e', archive, unpacked],
     { cwd: workDir, stdio: 'inherit' });
-  const skill = path.join(unpacked, 'demo-video');
+  const skill = path.join(unpacked, SKILL_ID);
   if (!fs.existsSync(path.join(skill, 'scripts', 'install-skill.mjs')) || readSkillVersion(skill) !== manifest.version) {
-    throw new Error(`${manifest.archive} does not hold demo-video ${manifest.version}.`);
+    throw new Error(`${manifest.archive} does not hold ${SKILL_ID} ${manifest.version}.`);
   }
   return skill;
 }
@@ -79,13 +86,13 @@ export async function updateSkill({ releasesUrl = RELEASES_URL, publicKeys = UPD
   const manifest = await fetchRelease({ releasesUrl, publicKeys });
   const outdated = copies.filter((copy) => compareVersions(copy.version, manifest.version) < 0);
   if (outdated.length) {
-    const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-video-update-'));
+    const workDir = fs.mkdtempSync(path.join(os.tmpdir(), `${SKILL_ID}-update-`));
     try {
       const install = path.join(await unpackRelease(manifest, releasesUrl, workDir), 'scripts', 'install-skill.mjs');
       for (const copy of outdated) {
         execFileSync(process.execPath, [install, '--force', '--host', copy.host], { stdio: 'inherit' });
         pruneBackups(backupFolder(copy.root));
-        console.log(`[update] ${copy.host}: demo-video ${copy.version} replaced by ${manifest.version}`);
+        console.log(`[update] ${copy.host}: ${copy.legacy ? LEGACY_SKILL_ID : `${SKILL_ID} ${copy.version}`} replaced by ${SKILL_ID} ${manifest.version}`);
       }
     } finally {
       fs.rmSync(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -111,10 +118,10 @@ if (invokedDirectly()) {
   try {
     const { version, updated } = await updateSkill();
     if (!updated.length) {
-      console.log(`[update] every installed copy is up to date with demo-video ${version}.`);
+      console.log(`[update] every installed copy is up to date with ${SKILL_ID} ${version}.`);
     } else {
       console.log(`[update] done. Run bootstrap from the updated skill before the next video:\n`
-        + `  node "${path.join(updated[0].folder, 'scripts', 'bootstrap.mjs')}"`);
+        + `  node "${path.join(updated[0].root, SKILL_ID, 'scripts', 'bootstrap.mjs')}"`);
     }
   } catch (error) {
     console.error(`[update] ${error.message}`);

@@ -6,7 +6,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-0078D4.svg)](#platform-coverage)
-[![Latest Release](https://img.shields.io/github/v/release/ShahFaisalGfG/demo-video?color=brightgreen&label=Latest%20Release)](https://github.com/ShahFaisalGfG/demo-video/releases/latest)
+[![Latest Release](https://img.shields.io/github/v/release/ShahFaisalGfG/demo-video-studio?color=brightgreen&label=Latest%20Release)](https://github.com/ShahFaisalGfG/demo-video-studio/releases/latest)
 [![Agents](https://img.shields.io/badge/Agents-Claude%20Code%20%7C%20Codex%20%7C%20Cursor-8A2BE2.svg)](#supported-agents)
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933.svg?logo=nodedotjs&logoColor=white)](#requirements)
 
@@ -14,7 +14,7 @@
 
 ---
 
-Demo Video Studio (skill name `demo-video`) is a **free, open-source**, portable [Agent Skill](SKILL.md) that turns a website or desktop workflow into a polished MP4. Your agent writes a recording definition, records the flow through Playwright or native screen capture with a cursor that moves like a hand, narrates it with a local Kokoro voice (or your own cloned voice), checks that narration with speech recognition, adds synchronized captions, and checks the encoded video for the evidence the narration promises. One preset turns the same workflow into a YouTube tutorial, a vertical short for Shorts, TikTok, and Reels, a square feed post, or a course lesson. Everything runs on your machine, in an isolated runtime that never touches the project being demonstrated.
+Demo Video Studio (skill name `demo-video-studio`, formerly `demo-video`) is a **free, open-source**, portable [Agent Skill](SKILL.md) that turns a website or desktop workflow into a polished MP4. Your agent writes a recording definition, records the flow through Playwright or native screen capture with a cursor that moves like a hand, narrates it with a local Kokoro voice (or your own cloned voice), checks that narration with speech recognition, adds synchronized captions, and checks the encoded video for the evidence the narration promises. One preset turns the same workflow into a YouTube tutorial, a vertical short for Shorts, TikTok, and Reels, a square feed post, or a course lesson. Everything runs on your machine, in an isolated runtime that never touches the project being demonstrated.
 
 > *Show it. Say it. Prove it.*
 
@@ -42,7 +42,8 @@ Demo Video Studio (skill name `demo-video`) is a **free, open-source**, portable
     - [Publishing a release](#publishing-a-release)
   - [Contributing](#contributing)
   - [Changelog](#changelog)
-    - [v1.7.0 - December 2026 *(current)*](#v170---december-2026-current)
+    - [v1.7.1 - December 2026 *(current)*](#v171---december-2026-current)
+    - [v1.7.0 - December 2026](#v170---december-2026)
     - [v1.6.1 - November 2026](#v161---november-2026)
     - [v1.6.0 - November 2026](#v160---november-2026)
     - [v1.5.0 - October 2026](#v150---october-2026)
@@ -99,19 +100,19 @@ Screen recordings drift out of date, and redoing one by hand means recording, na
 
 ## Download & Install
 
-Download `demo-video_<version>_skill.zip` from the [latest release](https://github.com/ShahFaisalGfG/demo-video/releases/latest), check it against its `.sha256` file, and unzip it. The zip holds one `demo-video` folder. Or clone the repository:
+Download `demo-video-studio_<version>_skill.zip` from the [latest release](https://github.com/ShahFaisalGfG/demo-video-studio/releases/latest), check it against its `.sha256` file, and unzip it. The zip holds one `demo-video-studio` folder. Or clone the repository:
 
 ```bash
-git clone https://github.com/ShahFaisalGfG/demo-video.git
+git clone https://github.com/ShahFaisalGfG/demo-video-studio.git
 ```
 
 Install into every supported agent's user skill folder:
 
 ```bash
-node demo-video/scripts/install-skill.mjs --host all
+node demo-video-studio/scripts/install-skill.mjs --host all
 ```
 
-Use `--host codex`, `claude`, `cursor`, or `agents` for one target, or `--destination <folder>` for another skill folder. Existing installations are kept unless `--force` is supplied, which moves the previous copy to a timestamped `demo-video.backup-*` folder in `~/.demo_video/backups/<host>/` (`backups/destination-<hash>/` for a `--destination` folder). Agents load every skill in their skill folder, so backups stay outside it, and each install moves any backup that version 1.6.1 or earlier left there.
+Use `--host codex`, `claude`, `cursor`, or `agents` for one target, or `--destination <folder>` for another skill folder. Existing installations are kept unless `--force` is supplied, which moves the previous copy to a timestamped `demo-video-studio.backup-*` folder in `~/.demo_video/backups/<host>/` (`backups/destination-<hash>/` for a `--destination` folder). Agents load every skill in their skill folder, so backups stay outside it, and each install moves any backup that version 1.6.1 or earlier left there. A copy installed under the skill's former name, `demo-video`, moves to the backups too, so the agent loads one copy.
 
 ### Supported agents
 
@@ -119,10 +120,10 @@ The skill follows the Agent Skills `SKILL.md` format:
 
 | Agent | Skill folder |
 | --- | --- |
-| Claude Code | `~/.claude/skills/demo-video` |
-| Codex | `~/.codex/skills/demo-video` (or `$CODEX_HOME/skills`) |
-| Cursor | `~/.cursor/skills/demo-video` |
-| Shared Agent Skills location | `~/.agents/skills/demo-video` |
+| Claude Code | `~/.claude/skills/demo-video-studio` |
+| Codex | `~/.codex/skills/demo-video-studio` (or `$CODEX_HOME/skills`) |
+| Cursor | `~/.cursor/skills/demo-video-studio` |
+| Shared Agent Skills location | `~/.agents/skills/demo-video-studio` |
 
 ### Requirements
 
@@ -140,7 +141,9 @@ The skill follows the Agent Skills `SKILL.md` format:
 node <installed-skill>/scripts/update-skill.mjs
 ```
 
-The update downloads `release-manifest.json` and accepts it only when its signature matches a release public key built into the skill. It then checks the archive against the manifest's SHA-256, unpacks it into a new empty folder, and installs it into every supported skill folder that holds an older copy. Each host keeps only its newest backup in `~/.demo_video/backups/<host>/`. Run `bootstrap.mjs` again from the updated skill afterward.
+The update downloads `skill-manifest.json` and accepts it only when its signature matches a release public key built into the skill. It then checks the archive against the manifest's SHA-256, unpacks it into a new empty folder, and installs it into every supported skill folder that holds an older copy. Each host keeps only its newest backup in `~/.demo_video/backups/<host>/`. Run `bootstrap.mjs` again from the updated skill afterward.
+
+Copies installed as `demo-video` (1.7.0 and earlier) update the same way: their update reads `release-manifest.json`, installs the skill as `demo-video-studio`, and moves the old folder to `~/.demo_video/backups/<host>/`. The runtime keeps its folder, `~/.demo_video`, so browsers, models, voice profiles, and caches carry over.
 
 The check result is kept in `~/.demo_video/update-check.json`, and `doctor.mjs` reports it. A failed check stays silent and never stops bootstrap. Set `DEMO_VIDEO_NO_UPDATE_CHECK=1` to turn the check off.
 
@@ -159,9 +162,9 @@ The check result is kept in `~/.demo_video/update-check.json`, and `doctor.mjs` 
 
 2. Ask your agent for a video. For example, in Codex:
 
-   > Use $demo-video to create a clear tutorial of the sign-up flow at http://localhost:3000, with Kokoro narration, focused interactions, and captioned and clean versions.
+   > Use $demo-video-studio to create a clear tutorial of the sign-up flow at http://localhost:3000, with Kokoro narration, focused interactions, and captioned and clean versions.
 
-   In Claude Code, describe the video you want or run `/demo-video`.
+   In Claude Code, describe the video you want or run `/demo-video-studio`.
 
 3. The agent follows [SKILL.md](SKILL.md): it confirms the flow and deliverables, writes a recording definition from [template.recording.json](template.recording.json) or [template.desktop-recording.json](template.desktop-recording.json), verifies the steps, renders the narrated video, and runs the final quality gate.
 
@@ -242,16 +245,18 @@ Add `--with-kokoro` or `--with-piper` to the release test to run its narration c
 
 ## Versioning & Releases
 
-Demo Video Studio follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`. The version lives in one place, the [VERSION](VERSION) file. Releases are tagged `v<version>` and published as **Demo Video Studio v\<version\>** with four files:
+Demo Video Studio follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`. The version lives in one place, the [VERSION](VERSION) file. Releases are tagged `v<version>` and published as **Demo Video Studio v\<version\>** with eight files:
 
 | File | Contents |
 | --- | --- |
-| `demo-video_<version>_skill.zip` | The skill in one `demo-video` folder, with fixed timestamps so the same source always gives the same zip |
-| `demo-video_<version>_skill.zip.sha256` | The zip's SHA-256 checksum |
-| `release-manifest.json` | Name, version, archive name, checksum, and file count |
-| `release-manifest.json.sig` | ECDSA P-256 signature of the manifest, which installed copies check before offering an update |
+| `demo-video-studio_<version>_skill.zip` | The skill in one `demo-video-studio` folder, with fixed timestamps so the same source always gives the same zip |
+| `demo-video-studio_<version>_skill.zip.sha256` | The zip's SHA-256 checksum |
+| `skill-manifest.json` | Name, version, archive name, checksum, and file count |
+| `skill-manifest.json.sig` | ECDSA P-256 signature of the manifest, which installed copies check before offering an update |
+| `demo-video_<version>_skill.zip`, `.sha256` | The same skill in a `demo-video` folder, for copies installed under the former name |
+| `release-manifest.json`, `.sig` | The signed manifest those copies read; their update installs `demo-video-studio` and moves the old copy |
 
-Build the zip, checksum, and manifest locally with:
+Build both zips, checksums, and manifests locally with:
 
 ```bash
 python scripts/package-skill.py . ./dist
@@ -259,15 +264,15 @@ python scripts/package-skill.py . ./dist
 
 ### Update signing key
 
-Every release manifest is signed with one ECDSA P-256 key that belongs to this repository. The private key lives in Doppler (project `demo-video`, config `prd`, secret `UPDATE_SIGNING_KEY`) and is copied from there to the repository's `UPDATE_SIGNING_KEY` Actions secret; its public half is in `UPDATE_PUBLIC_KEYS` in [scripts/lib/update-check.mjs](scripts/lib/update-check.mjs). Run these in WSL, where the Doppler and GitHub CLIs are signed in:
+Every release manifest is signed with one ECDSA P-256 key that belongs to this repository. The private key lives in Doppler (project `demo-video`, the repository's name before the rename, config `prd`, secret `UPDATE_SIGNING_KEY`) and is copied from there to the repository's `UPDATE_SIGNING_KEY` Actions secret; its public half is in `UPDATE_PUBLIC_KEYS` in [scripts/lib/update-check.mjs](scripts/lib/update-check.mjs). Run these in WSL, where the Doppler and GitHub CLIs are signed in:
 
 ```bash
 # Copy the key from Doppler to GitHub again (after replacing it, say)
-doppler secrets get UPDATE_SIGNING_KEY -p demo-video -c prd --plain | gh secret set UPDATE_SIGNING_KEY --repo ShahFaisalGfG/demo-video
+doppler secrets get UPDATE_SIGNING_KEY -p demo-video -c prd --plain | gh secret set UPDATE_SIGNING_KEY --repo ShahFaisalGfG/demo-video-studio
 # Print the public half, the form `UPDATE_PUBLIC_KEYS` in [scripts/lib/update-check.mjs](scripts/lib/update-check.mjs) holds
 doppler secrets get UPDATE_SIGNING_KEY -p demo-video -c prd --plain | openssl ec -pubout
 # Sign a local build with it
-doppler run -p demo-video -c prd -- python3 scripts/sign_update.py dist/release-manifest.json --expect scripts/lib/update-check.mjs
+doppler run -p demo-video -c prd -- python3 scripts/sign_update.py dist/skill-manifest.json --expect scripts/lib/update-check.mjs
 ```
 
 To replace the key, store a new one in Doppler, release one version signed with the old key whose list holds both public keys, then copy the new key to GitHub. If the key were lost, installed copies could no longer verify updates. Doppler keeps it, with its version history; never commit it or leave a copy in a file.
@@ -300,13 +305,17 @@ Contributions are welcome - bug reports, fixes, new capture sources, voices, or 
 3. Make your changes and run the checks in [Development & Tests](#development--tests)
 4. Commit with a clear message and open a **Pull Request** targeting `main`
 
-Keep credentials, client recordings, and generated media out of commits. For significant changes, please [open an issue](https://github.com/ShahFaisalGfG/demo-video/issues) first to discuss the approach.
+Keep credentials, client recordings, and generated media out of commits. For significant changes, please [open an issue](https://github.com/ShahFaisalGfG/demo-video-studio/issues) first to discuss the approach.
 
 ---
 
 ## Changelog
 
-### v1.7.0 - December 2026 *(current)*
+### v1.7.1 - December 2026 *(current)*
+- 🏷️ **Renamed to `demo-video-studio`** - the skill name, folder, release files, and repository now match Demo Video Studio
+- 🔄 **Automatic move** - copies installed as `demo-video` update to `demo-video-studio` through their usual update, keeping every model and cache
+
+### v1.7.0 - December 2026
 - 🎬 **Demo Video Studio** - the skill's new display name; the skill name stays `demo-video`
 - 🔍 **Sharp capture** - native-resolution frames and one near-lossless intermediate replace the VP8 and VP9 passes
 - 📱 **Creator presets** for YouTube tutorials, Shorts, TikTok, Reels, feed posts, course lessons, and app previews
@@ -360,7 +369,7 @@ Demo Video Studio is free and will always stay free. If it saved you an afternoo
 - 🔁 **Share it** - tell a friend or a team that ships demos
 - 🛠️ **Contribute code** - see [Contributing](#contributing)
 
-**[★ Star Demo Video Studio on GitHub](https://github.com/ShahFaisalGfG/demo-video)**
+**[★ Star Demo Video Studio on GitHub](https://github.com/ShahFaisalGfG/demo-video-studio)**
 
 ---
 

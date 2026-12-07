@@ -23,6 +23,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { demoVideoHome, ensureIsolatedDeps } from './lib/npm-env.mjs';
 import { checkForUpdate, readSkillVersion } from './lib/update-check.mjs';
+import { SKILL_ID } from './lib/skill-hosts.mjs';
 
 const home = demoVideoHome();
 const scriptsDir = path.join(home, 'scripts');
@@ -50,7 +51,7 @@ try {
 if (skillVersion) {
   const update = await checkForUpdate(skillVersion);
   if (update.status === 'update-available') {
-    console.log(`[bootstrap] demo-video ${update.latest} is available (installed: ${update.current}). `
+    console.log(`[bootstrap] ${SKILL_ID} ${update.latest} is available (installed: ${update.current}). `
       + `To update, run: node "${path.join(sourceScriptsDir, 'update-skill.mjs')}"`);
   }
 }
